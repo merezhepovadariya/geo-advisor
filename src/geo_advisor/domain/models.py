@@ -57,6 +57,9 @@ class Place:
     point: Point
     cuisine: str | None = None
     opening_hours: str | None = None
+    brand: str | None = None
+    website: str | None = None
+    """Own site or, failing that, an Instagram page."""
 
 
 @dataclass(frozen=True, slots=True)

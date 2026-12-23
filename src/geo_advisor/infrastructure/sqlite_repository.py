@@ -19,7 +19,8 @@ DROP TABLE IF EXISTS population;
 DROP TABLE IF EXISTS landmarks;
 CREATE TABLE places (
     id TEXT PRIMARY KEY, category TEXT NOT NULL, name TEXT,
-    lat REAL NOT NULL, lon REAL NOT NULL, cuisine TEXT, opening_hours TEXT
+    lat REAL NOT NULL, lon REAL NOT NULL, cuisine TEXT, opening_hours TEXT,
+    brand TEXT, website TEXT
 );
 CREATE TABLE population (
     id TEXT PRIMARY KEY, lat REAL NOT NULL, lon REAL NOT NULL, residents REAL NOT NULL,
@@ -39,9 +40,19 @@ class SqliteCityRepository:
         with closing(sqlite3.connect(self._path)) as db, db:
             db.executescript(SCHEMA)
             db.executemany(
-                "INSERT INTO places VALUES (?, ?, ?, ?, ?, ?, ?)",
+                "INSERT INTO places VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 [
-                    (p.id, p.category, p.name, p.point.lat, p.point.lon, p.cuisine, p.opening_hours)
+                    (
+                        p.id,
+                        p.category,
+                        p.name,
+                        p.point.lat,
+                        p.point.lon,
+                        p.cuisine,
+                        p.opening_hours,
+                        p.brand,
+                        p.website,
+                    )
                     for p in city.places
                 ],
             )
@@ -62,9 +73,10 @@ class SqliteCityRepository:
             raise FileNotFoundError(f"No city data at {self._path}. Run: geo-advisor import")
         with closing(sqlite3.connect(self._path)) as db:
             places = tuple(
-                Place(id_, Category(category), name, Point(lat, lon), cuisine, hours)
-                for id_, category, name, lat, lon, cuisine, hours in db.execute(
-                    "SELECT id, category, name, lat, lon, cuisine, opening_hours FROM places"
+                Place(id_, Category(category), name, Point(lat, lon), *details)
+                for id_, category, name, lat, lon, *details in db.execute(
+                    "SELECT id, category, name, lat, lon, cuisine, opening_hours, brand, website "
+                    "FROM places"
                 )
             )
             population = tuple(

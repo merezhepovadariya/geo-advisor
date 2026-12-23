@@ -9,9 +9,11 @@ Locations are ranked by score: the same number, raised when a landmark next door
 attract customers of this category (see location_rules).
 """
 
-from collections.abc import Iterable
+from collections import Counter
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 
+from geo_advisor.domain.competitors import CompetitorProfiles, Strength
 from geo_advisor.domain.geometry import Point, SpatialIndex
 from geo_advisor.domain.location_rules import ATTRACTION, ATTRACTION_RADIUS_M, attraction
 from geo_advisor.domain.models import Category, CityData, Landmark, Place
@@ -35,6 +37,7 @@ class LocationReport:
     """Known places of every category nearby. Few of them among many residents means the area
     is poorly mapped, so missing competitors prove nothing."""
 
+    competitors_by_strength: Mapping[Strength, int]
     attractions: tuple[Landmark, ...] = ()
     """Landmarks next door that attract customers of this category, nearest first."""
 
@@ -55,6 +58,7 @@ class LocationReport:
 class GapAnalysis:
     def __init__(self, city: CityData) -> None:
         self._cells = city.population
+        self._profiles = CompetitorProfiles(city.places)
         self._population = SpatialIndex(city.population, lambda cell: cell.center)
         self._all_places = SpatialIndex(city.places, lambda place: place.point)
         self._landmarks = SpatialIndex(city.landmarks, lambda landmark: landmark.point)
@@ -79,6 +83,9 @@ class GapAnalysis:
             competitors=len(competitors),
             nearest_competitor_m=round(competitors[0][0]) if competitors else None,
             mapped_places=len(self._all_places.within(point, radius_m)),
+            competitors_by_strength=Counter(
+                self._profiles.of(place).strength for _, place in competitors
+            ),
             attractions=self._attractions(category, point),
         )
 

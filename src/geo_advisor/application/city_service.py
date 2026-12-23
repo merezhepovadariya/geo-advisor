@@ -1,5 +1,6 @@
 from functools import cache
 
+from geo_advisor.domain.competitors import CompetitorProfiles
 from geo_advisor.domain.gap_analysis import (
     WALKING_RADIUS_M,
     GapAnalysis,
@@ -16,6 +17,7 @@ class CityService:
 
     def __init__(self, city: CityData) -> None:
         self._places = SpatialIndex(city.places, lambda place: place.point)
+        self.profile_of = CompetitorProfiles(city.places).of
         self._cells = {cell.id: cell for cell in city.population}
         self._analysis = GapAnalysis(city)
         # The city does not change while the app runs, so each category is analysed once.

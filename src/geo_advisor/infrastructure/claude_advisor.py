@@ -35,6 +35,9 @@ What the data can and cannot tell you:
   were shared equally with existing competitors. Higher means a bigger gap.
 - score is residents_per_outlet raised by up to 30% when a landmark in attractions is within 200 m:
   hospitals and clinics help pharmacies, parks and universities help cafes. find_gaps ranks by it.
+- A competitor's strength comes only from its number of branches in the city (1 is a single
+  outlet) and whether a website is known. unknown means the map has no name for it, not that it
+  is weak. Prices and assortment are not known; never guess them from the brand.
 - Distances are straight-line, not walking routes.
 
 When you recommend where to open a business, name the main reason and say what to check on site
@@ -104,6 +107,9 @@ def build_tools(city: CityService) -> list[Any]:
                 "distance_m": round(distance),
                 "cuisine": place.cuisine,
                 "opening_hours": place.opening_hours,
+                "website": place.website,
+                "branches": city.profile_of(place).branches,
+                "strength": city.profile_of(place).strength,
                 "lat": place.point.lat,
                 "lon": place.point.lon,
             }
@@ -147,6 +153,7 @@ def describe(report: LocationReport) -> dict[str, Any]:
         "radius_m": report.radius_m,
         "residents": report.residents,
         "competitors": report.competitors,
+        "competitors_by_strength": report.competitors_by_strength,
         "nearest_competitor_m": report.nearest_competitor_m,
         "residents_per_outlet": report.residents_per_outlet,
         "score": report.score,

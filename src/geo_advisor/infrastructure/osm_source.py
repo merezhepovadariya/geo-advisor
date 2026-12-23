@@ -38,6 +38,8 @@ GROUND_BY_TAG = {
     ("landuse", "military"): GroundKind.RESTRICTED,
 }
 
+WEBSITE_KEYS = ("website", "contact:website", "contact:instagram")
+
 DEFAULT_FLOORS = {"apartments": 5, "residential": 2, "house": 1, "detached": 1}
 NON_RESIDENTIAL_KEYS = ("amenity", "shop", "office", "tourism", "leisure", "man_made", "industrial")
 HOUSE_FOOTPRINT_M2 = (40, 400)
@@ -73,6 +75,8 @@ class OsmFileSource:
                         point=point,
                         cuisine=tags.get("cuisine"),
                         opening_hours=tags.get("opening_hours"),
+                        brand=tags.get("brand"),
+                        website=next((tags[k] for k in WEBSITE_KEYS if k in tags), None),
                     )
                 )
             if living_area := living_area_m2(tags, outline):

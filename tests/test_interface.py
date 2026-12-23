@@ -45,6 +45,13 @@ def test_page_and_heatmap(client):
     assert feature["properties"]["residents_per_outlet"] == 500
 
 
+def test_competitors_around_a_point(client):
+    where = {"lat": POINT.lat, "lon": POINT.lon}
+    (found,) = client.get("/api/competitors/cafe", params=where).json()
+    assert (found["name"], found["branches"], found["strength"]) == ("Кофе", 1, "weak")
+    assert client.get("/api/competitors/pharmacy", params=where).json() == []
+
+
 def test_unknown_category_is_rejected(client):
     assert client.get("/api/heatmap/casino").status_code == 422
 

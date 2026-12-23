@@ -76,7 +76,18 @@ def test_repository_returns_what_was_saved(tmp_path):
     repository = SqliteCityRepository(tmp_path / "city.sqlite")
     point = Point(43.24, 76.91)
     city = CityData(
-        places=(Place("n1", Category.CAFE, "Кофе", point, "coffee_shop", "08:00-22:00"),),
+        places=(
+            Place(
+                "n1",
+                Category.CAFE,
+                "Кофе",
+                point,
+                "coffee_shop",
+                "08:00-22:00",
+                "Бренд",
+                "https://example.com",
+            ),
+        ),
         population=(PopulationCell("cell", point, 12.5, {GroundKind.PARK: 0.25}),),
         landmarks=(Landmark(GroundKind.PARK, "Парк", point),),
     )

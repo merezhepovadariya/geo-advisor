@@ -7,7 +7,7 @@ from pydantic import BaseModel, Field
 
 from geo_advisor.application.city_service import CityService
 from geo_advisor.application.ports import Advisor, AdvisorUnavailable, ChatTurn, HexGrid
-from geo_advisor.domain.gap_analysis import LocationReport
+from geo_advisor.domain.gap_analysis import WALKING_RADIUS_M, LocationReport
 from geo_advisor.domain.geometry import Point
 from geo_advisor.domain.models import Category
 
@@ -61,6 +61,27 @@ def create_app(city: CityService, grid: HexGrid, advisor: Advisor) -> FastAPI:
     ) -> list[dict[str, Any]]:
         return [report_json(report) for report in city.find_gaps(category, limit)]
 
+    @app.get("/api/competitors/{category}")
+    def competitors(
+        category: Category,
+        lat: Annotated[float, Query(ge=-90, le=90)],
+        lon: Annotated[float, Query(ge=-180, le=180)],
+    ) -> list[dict[str, Any]]:
+        """Existing places in walking distance of a point, nearest first."""
+        found = city.places_nearby(category, Point(lat, lon), WALKING_RADIUS_M)
+        return [
+            {
+                "name": place.name,
+                "lat": place.point.lat,
+                "lon": place.point.lon,
+                "distance_m": round(distance),
+                "branches": city.profile_of(place).branches,
+                "strength": city.profile_of(place).strength,
+                "has_website": place.website is not None,
+            }
+            for distance, place in found
+        ]
+
     @app.post("/api/chat")
     def chat(body: ChatBody) -> dict[str, str]:
         conversation = [ChatTurn(turn.role, turn.text) for turn in body.conversation]
@@ -79,6 +100,7 @@ def report_json(report: LocationReport) -> dict[str, Any]:
         "lon": report.point.lon,
         "residents": report.residents,
         "competitors": report.competitors,
+        "competitors_by_strength": report.competitors_by_strength,
         "nearest_competitor_m": report.nearest_competitor_m,
         "residents_per_outlet": report.residents_per_outlet,
         "score": report.score,
