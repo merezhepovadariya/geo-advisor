@@ -12,8 +12,8 @@ from geo_advisor.domain.models import (
 )
 from geo_advisor.infrastructure.h3_grid import H3Grid
 from geo_advisor.infrastructure.osm_source import (
-    CATEGORY_BY_TAG,
     GROUND_BY_TAG,
+    category_of,
     find_by_tag,
     footprint_m2,
     join_rings,
@@ -66,9 +66,11 @@ def test_covered_share_counts_overlapping_areas_once():
 
 
 def test_osm_tags_are_recognised():
-    assert find_by_tag(CATEGORY_BY_TAG, {"amenity": "cafe"}) is Category.CAFE
-    assert find_by_tag(CATEGORY_BY_TAG, {"shop": "supermarket"}) is Category.SUPERMARKET
-    assert find_by_tag(CATEGORY_BY_TAG, {"amenity": "bank"}) is None
+    assert category_of({"amenity": "cafe"}) is Category.CAFE
+    assert category_of({"shop": "supermarket"}) is Category.SUPERMARKET
+    assert category_of({"amenity": "bank"}) is None
+    assert category_of({"shop": "chemist", "name": "АПТЕКАПЛЮС"}) is Category.PHARMACY
+    assert category_of({"shop": "chemist", "name": "Хозяюшка"}) is None
     assert find_by_tag(GROUND_BY_TAG, {"leisure": "park"}) is GroundKind.PARK
 
 

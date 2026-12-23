@@ -1,5 +1,6 @@
 """Reads places and residential buildings of one city from an OpenStreetMap extract."""
 
+import re
 import shutil
 import urllib.request
 from collections.abc import Iterator, Mapping
@@ -23,6 +24,8 @@ CATEGORY_BY_TAG = {
     ("shop", "convenience"): Category.CONVENIENCE,
     ("shop", "hairdresser"): Category.HAIRDRESSER,
 }
+
+PHARMACY_NAME = re.compile("аптека|дәріхана|apteka|pharm", re.IGNORECASE)
 
 GROUND_BY_TAG = {
     ("amenity", "hospital"): GroundKind.HOSPITAL,
@@ -66,7 +69,7 @@ class OsmFileSource:
         grounds: list[Ground] = []
         for osm_id, tags, outline in self._city_objects():
             point = center(outline)
-            if category := find_by_tag(CATEGORY_BY_TAG, tags):
+            if category := category_of(tags):
                 places.append(
                     Place(
                         id=osm_id,
@@ -155,6 +158,13 @@ def join_rings(ways: list[list[int]]) -> list[list[int]]:
             ring += following[1:] if following[0] == ring[-1] else following[-2::-1]
         rings.append(ring)
     return rings
+
+
+def category_of(tags: Mapping[str, str]) -> Category | None:
+    # shop=chemist means household goods, but some mappers use it for real pharmacies.
+    if tags.get("shop") == "chemist" and PHARMACY_NAME.search(tags.get("name", "")):
+        return Category.PHARMACY
+    return find_by_tag(CATEGORY_BY_TAG, tags)
 
 
 def find_by_tag[T](mapping: Mapping[tuple[str, str], T], tags: Mapping[str, str]) -> T | None:

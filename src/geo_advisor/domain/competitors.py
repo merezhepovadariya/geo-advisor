@@ -28,7 +28,15 @@ GENERIC_NAMES = frozenset(
 ) | {"продуктовый магазин", "салон красоты", "азық түлік"}
 """Signs that only say what the place is, so equal names do not mean the same owner."""
 
-ALIASES = {"дринкит": "drinkit", "рауза аде": "рауза", "со склада": "аптека со склада"}
+ALIASES = {
+    "аптекаплюс": "аптека плюс",
+    "дринкит": "drinkit",
+    "рауза аде": "рауза",
+    "со склада": "аптека со склада",
+}
+
+KNOWN_STRONG = frozenset({(Category.PHARMACY, "аптека плюс")})
+"""Businesses that locals know as strong although the map shows few branches and no website."""
 
 
 class Strength(StrEnum):
@@ -44,11 +52,14 @@ class CompetitorProfile:
     branches: int | None
     """Places of the same business in the city: 1 is a single outlet, None is unknown."""
     has_website: bool
+    known_as_strong: bool = False
 
     @property
     def strength(self) -> Strength:
         if self.branches is None:
             return Strength.UNKNOWN
+        if self.known_as_strong:
+            return Strength.STRONG
         if self.branches >= LARGE_CHAIN or (self.branches > 1 and self.has_website):
             return Strength.STRONG
         if self.branches > 1 or self.has_website:
@@ -65,6 +76,7 @@ class CompetitorProfiles:
         return CompetitorProfile(
             branches=self._branches[key] if key else None,
             has_website=place.website is not None,
+            known_as_strong=key in KNOWN_STRONG,
         )
 
 

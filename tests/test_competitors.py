@@ -45,3 +45,8 @@ def test_same_name_in_another_business_is_another_company():
 def test_grocery_chain_counts_both_formats():
     big, small = place("Magnum", Category.SUPERMARKET), place("Magnum", Category.CONVENIENCE)
     assert CompetitorProfiles([big, small]).of(small).branches == 2
+
+
+def test_locally_known_business_is_strong_with_a_single_outlet():
+    famous = place("АПТЕКАПЛЮС")
+    assert CompetitorProfiles([famous]).of(famous).strength is Strength.STRONG
