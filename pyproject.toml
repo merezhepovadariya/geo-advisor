@@ -28,6 +28,7 @@ where = ["src"]
 
 [tool.setuptools.package-data]
 "geo_advisor" = ["py.typed"]
+"geo_advisor.infrastructure" = ["known_places.csv"]
 "geo_advisor.interface" = ["web/*"]
 
 [tool.pytest.ini_options]

@@ -34,6 +34,12 @@ class CitySource(Protocol):
     def load(self) -> RawCity: ...
 
 
+class PlaceSource(Protocol):
+    """A more reliable list of some places, used to fill the holes in the city data."""
+
+    def load(self) -> tuple[Place, ...]: ...
+
+
 class CityRepository(Protocol):
     """Where prepared city data is stored."""
 

@@ -8,6 +8,8 @@ from pathlib import Path
 class Config:
     osm_url: str = "https://download.geofabrik.de/asia/kazakhstan-latest.osm.pbf"
     osm_file: Path = Path("data/kazakhstan.osm.pbf")
+    store_list_url: str = "https://aptekasosklada.kz/pharmacies/almaty"
+    store_list_file: Path = Path("data/aptekasosklada.html")
     database: Path = Path("data/city.sqlite")
     city_relation_id: int = 2465058
     """OpenStreetMap relation with the city boundary."""

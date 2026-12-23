@@ -6,8 +6,10 @@ from geo_advisor.application.ports import Advisor, HexGrid
 from geo_advisor.config import Config
 from geo_advisor.infrastructure.claude_advisor import ClaudeAdvisor
 from geo_advisor.infrastructure.h3_grid import H3Grid
+from geo_advisor.infrastructure.known_places_source import KnownPlacesSource
 from geo_advisor.infrastructure.osm_source import OsmFileSource
 from geo_advisor.infrastructure.sqlite_repository import SqliteCityRepository
+from geo_advisor.infrastructure.store_list_source import StoreListSource
 
 
 def build_import(config: Config) -> ImportCity:
@@ -16,6 +18,10 @@ def build_import(config: Config) -> ImportCity:
         repository=SqliteCityRepository(config.database),
         grid=H3Grid(),
         total_residents=config.total_residents,
+        better_places=[
+            StoreListSource(config.store_list_url, config.store_list_file),
+            KnownPlacesSource(),
+        ],
     )
 
 

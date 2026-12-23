@@ -1,8 +1,6 @@
 """Reads places and residential buildings of one city from an OpenStreetMap extract."""
 
 import re
-import shutil
-import urllib.request
 from collections.abc import Iterator, Mapping
 from math import cos, radians
 from pathlib import Path
@@ -14,6 +12,7 @@ from osmium.filter import IdFilter, KeyFilter
 from geo_advisor.application.ports import RawCity
 from geo_advisor.domain.geometry import METERS_PER_DEGREE, Point
 from geo_advisor.domain.models import Category, Ground, GroundKind, Place, ResidentialBuilding
+from geo_advisor.infrastructure.download import download_once
 from geo_advisor.infrastructure.h3_grid import tile_at, tiles_inside
 
 CATEGORY_BY_TAG = {
@@ -66,8 +65,7 @@ class OsmFileSource:
         self._city_relation_id = city_relation_id
 
     def load(self) -> RawCity:
-        if not self._file.exists():
-            download(self._url, self._file)
+        download_once(self._url, self._file)
         places: list[Place] = []
         homes: list[ResidentialBuilding] = []
         assumed_homes: list[ResidentialBuilding] = []
@@ -225,13 +223,3 @@ def center(outline: list[Point]) -> Point:
     lats = [p.lat for p in outline]
     lons = [p.lon for p in outline]
     return Point((min(lats) + max(lats)) / 2, (min(lons) + max(lons)) / 2)
-
-
-def download(url: str, target: Path) -> None:
-    """Downloads to a temporary name first, so a broken download is never mistaken for data."""
-    target.parent.mkdir(parents=True, exist_ok=True)
-    partial = target.with_suffix(".part")
-    request = urllib.request.Request(url, headers={"User-Agent": "geo-advisor"})
-    with urllib.request.urlopen(request, timeout=60) as response, partial.open("wb") as file:
-        shutil.copyfileobj(response, file)
-    partial.replace(target)

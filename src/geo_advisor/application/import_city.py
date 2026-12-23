@@ -1,5 +1,8 @@
-from geo_advisor.application.ports import CityRepository, CitySource, HexGrid
+from collections.abc import Sequence
+
+from geo_advisor.application.ports import CityRepository, CitySource, HexGrid, PlaceSource
 from geo_advisor.domain.geometry import points_along
+from geo_advisor.domain.merging import merge_places
 from geo_advisor.domain.models import CityData, Ground, GroundKind, Landmark
 from geo_advisor.domain.population import distribute_population
 
@@ -8,8 +11,14 @@ class ImportCity:
     """Loads raw data, estimates population and stores the result."""
 
     def __init__(
-        self, source: CitySource, repository: CityRepository, grid: HexGrid, total_residents: int
+        self,
+        source: CitySource,
+        repository: CityRepository,
+        grid: HexGrid,
+        total_residents: int,
+        better_places: Sequence[PlaceSource] = (),
     ) -> None:
+        self._better_places = better_places
         self._source = source
         self._repository = repository
         self._grid = grid
@@ -24,12 +33,15 @@ class ImportCity:
             self._grid.center_of,
             self._ground_shares(raw.grounds),
         )
+        places = raw.places
+        for source in self._better_places:
+            places = merge_places(places, source.load())
         landmarks = tuple(
             Landmark(ground.kind, ground.name, point)
             for ground in raw.grounds
             for point in points_along(ground.outline)
         )
-        city = CityData(places=raw.places, population=population, landmarks=landmarks)
+        city = CityData(places=places, population=population, landmarks=landmarks)
         self._repository.save(city)
         return city
 
