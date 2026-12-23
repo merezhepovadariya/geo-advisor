@@ -22,6 +22,7 @@
   .unknown { width: 14px; height: 14px; border-radius: 3px; background: #9a9a9a; }
   .closed { background: #d9a441; }
   #competitors { max-height: 34%; overflow-y: auto; padding: 12px 16px; border-bottom: 1px solid #d5dddb; font-size: 14px; }
+  .source { font-size: 12px; color: #546663; }
   #competitors ul { margin: 6px 0 0; padding: 0; list-style: none; }
   #competitors li { padding: 3px 0; }
   .dot { display: inline-block; width: 10px; height: 10px; margin-right: 7px; border-radius: 50%; }
@@ -113,13 +114,30 @@ const competitorMarkers = L.layerGroup().addTo(map);
 
 function describeCompetitor(c) {
   const facts = [STRENGTHS[c.strength].label];
+  if (c.rating) facts.push(`★ ${c.rating} (оценок: ${c.ratings_count})`);
   if (c.branches === 1) facts.push("одна точка");
   if (c.branches > 1) facts.push(`филиалов: ${c.branches}`);
   if (c.has_website) facts.push("есть сайт");
   if (c.chain?.delivery) facts.push(`доставка: ${c.chain.delivery}`);
   if (c.chain?.assortment) facts.push(`ассортимент: ${c.chain.assortment}`);
   if (c.chain?.price_segment) facts.push(`цены: ${PRICE_SEGMENTS[c.chain.price_segment]} (${c.chain.price_evidence})`);
-  return `${c.name ?? "Без названия"}, ${c.distance_m} м: ${facts.join(", ")}`;
+  const address = c.address ? `, ${c.address}` : "";
+  return `${c.name ?? "Без названия"}${address}, ${c.distance_m} м: ${facts.join(", ")}`;
+}
+
+function competitorsSummary(found) {
+  const line = (tag, text) => Object.assign(document.createElement(tag), { textContent: text });
+  const title = line("strong", `Конкурентов в 800 м: ${found.total}`);
+  const demand = line("div", `Жителей рядом ~${found.residents.toLocaleString("ru")}, на новую точку ~${found.residents_per_outlet.toLocaleString("ru")}`);
+  const source = line("div", "");
+  source.className = "source";
+  if (found.is_live) {
+    const link = Object.assign(line("a", "Данные предоставлены 2ГИС"), { href: "https://2gis.kz", target: "_blank", rel: "noopener" });
+    source.append(link, found.total > found.nearest.length ? `, показаны ближайшие ${found.nearest.length}` : "");
+  } else {
+    source.textContent = `${found.warning ? found.warning + ". " : ""}Открытые данные, часть заведений может отсутствовать`;
+  }
+  return [title, demand, source];
 }
 
 // Marks existing places around the selected point and lists them in the side panel.
@@ -128,10 +146,11 @@ async function showCompetitors() {
   const category = $("category").value, point = selected;
   const response = await fetch(`/api/competitors/${category}?lat=${point.lat}&lon=${point.lon}`);
   const found = await response.json();
+  if (!response.ok) return;
   if (category !== $("category").value || point !== selected) return;
   competitorMarkers.clearLayers();
   const list = document.createElement("ul");
-  for (const competitor of found) {
+  for (const competitor of found.nearest) {
     const text = document.createElement("li"), dot = document.createElement("span");
     const color = STRENGTHS[competitor.strength].color;
     dot.className = "dot";
@@ -142,9 +161,7 @@ async function showCompetitors() {
       .bindTooltip(escapeHtml(describeCompetitor(competitor)))
       .addTo(competitorMarkers);
   }
-  const title = document.createElement("strong");
-  title.textContent = found.length ? `Конкуренты в 800 м: ${found.length}` : "Конкурентов в 800 м на карте нет";
-  $("competitors").replaceChildren(title, list);
+  $("competitors").replaceChildren(...competitorsSummary(found), list);
   $("competitors").hidden = false;
 }
 

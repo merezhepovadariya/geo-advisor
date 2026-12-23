@@ -6,8 +6,10 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 from geo_advisor.application.city_service import CityService
+from geo_advisor.application.find_competitors import FindCompetitors
 from geo_advisor.application.ports import Advisor, AdvisorUnavailable, ChatTurn, HexGrid
-from geo_advisor.domain.gap_analysis import WALKING_RADIUS_M, LocationReport
+from geo_advisor.domain.competitors import Competitor
+from geo_advisor.domain.gap_analysis import LocationReport
 from geo_advisor.domain.geometry import Point
 from geo_advisor.domain.models import Category
 
@@ -29,7 +31,9 @@ class ChatBody(BaseModel):
     selected: PointBody | None = None
 
 
-def create_app(city: CityService, grid: HexGrid, advisor: Advisor) -> FastAPI:
+def create_app(
+    city: CityService, find_competitors: FindCompetitors, grid: HexGrid, advisor: Advisor
+) -> FastAPI:
     app = FastAPI(title="Geo Advisor")
 
     @app.get("/", include_in_schema=False)
@@ -66,22 +70,17 @@ def create_app(city: CityService, grid: HexGrid, advisor: Advisor) -> FastAPI:
         category: Category,
         lat: Annotated[float, Query(ge=-90, le=90)],
         lon: Annotated[float, Query(ge=-180, le=180)],
-    ) -> list[dict[str, Any]]:
+    ) -> dict[str, Any]:
         """Existing places in walking distance of a point, nearest first."""
-        found = city.places_nearby(category, Point(lat, lon), WALKING_RADIUS_M)
-        return [
-            {
-                "name": place.name,
-                "lat": place.point.lat,
-                "lon": place.point.lon,
-                "distance_m": round(distance),
-                "branches": city.profile_of(place).branches,
-                "strength": city.profile_of(place).strength,
-                "has_website": place.website is not None,
-                "chain": city.profile_of(place).chain,
-            }
-            for distance, place in found
-        ]
+        found = find_competitors.around(category, Point(lat, lon))
+        return {
+            "total": found.total,
+            "residents": found.residents,
+            "residents_per_outlet": found.residents_per_outlet,
+            "is_live": found.is_live,
+            "warning": found.warning,
+            "nearest": [competitor_json(competitor) for competitor in found.nearest],
+        }
 
     @app.post("/api/chat")
     def chat(body: ChatBody) -> dict[str, str]:
@@ -93,6 +92,23 @@ def create_app(city: CityService, grid: HexGrid, advisor: Advisor) -> FastAPI:
             raise HTTPException(status_code=503, detail=str(error)) from error
 
     return app
+
+
+def competitor_json(competitor: Competitor) -> dict[str, Any]:
+    profile = competitor.profile
+    return {
+        "name": competitor.name,
+        "address": competitor.address,
+        "lat": competitor.point.lat,
+        "lon": competitor.point.lon,
+        "distance_m": competitor.distance_m,
+        "strength": profile.strength,
+        "branches": profile.branches,
+        "has_website": profile.has_website,
+        "rating": profile.rating,
+        "ratings_count": profile.ratings_count,
+        "chain": profile.chain,
+    }
 
 
 def report_json(report: LocationReport) -> dict[str, Any]:

@@ -1,4 +1,4 @@
-"""How strong is a competitor? Judged by its number of branches and its website."""
+"""How strong is a competitor? Judged by its branches, website and ratings."""
 
 from collections import Counter
 from collections.abc import Iterable
@@ -6,10 +6,15 @@ from dataclasses import dataclass
 from enum import StrEnum
 
 from geo_advisor.domain.chains import CHAINS, ChainInfo
+from geo_advisor.domain.geometry import Point
 from geo_advisor.domain.models import Category, Place
 
 LARGE_CHAIN = 5
 """A chain with at least this many branches in the city is strong even without a known website."""
+
+POPULAR_RATING = 4.5
+POPULAR_RATINGS_COUNT = 200
+"""A place rated this high by this many people is strong even as a single outlet."""
 
 GENERIC_NAMES = frozenset(
     [
@@ -54,20 +59,37 @@ class CompetitorProfile:
     """Places of the same business in the city: 1 is a single outlet, None is unknown."""
     has_website: bool
     known_as_strong: bool = False
+    rating: float | None = None
+    ratings_count: int = 0
     chain: ChainInfo | None = None
     """Delivery, assortment and prices, for the few chains that were researched."""
 
     @property
+    def is_popular(self) -> bool:
+        return (self.rating or 0) >= POPULAR_RATING and self.ratings_count >= POPULAR_RATINGS_COUNT
+
+    @property
     def strength(self) -> Strength:
+        if self.known_as_strong or self.is_popular:
+            return Strength.STRONG
         if self.branches is None:
             return Strength.UNKNOWN
-        if self.known_as_strong:
-            return Strength.STRONG
         if self.branches >= LARGE_CHAIN or (self.branches > 1 and self.has_website):
             return Strength.STRONG
         if self.branches > 1 or self.has_website:
             return Strength.MEDIUM
         return Strength.WEAK
+
+
+@dataclass(frozen=True, slots=True)
+class Competitor:
+    """An existing place seen from the point where a new one might open."""
+
+    name: str | None
+    point: Point
+    distance_m: int
+    profile: CompetitorProfile
+    address: str | None = None
 
 
 class CompetitorProfiles:

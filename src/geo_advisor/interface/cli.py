@@ -3,7 +3,13 @@ from collections import Counter
 
 import uvicorn
 
-from geo_advisor.bootstrap import build_advisor, build_city_service, build_grid, build_import
+from geo_advisor.bootstrap import (
+    build_advisor,
+    build_city_service,
+    build_find_competitors,
+    build_grid,
+    build_import,
+)
 from geo_advisor.config import Config
 from geo_advisor.domain.models import Category
 from geo_advisor.interface.api import create_app
@@ -27,7 +33,7 @@ def main() -> None:
         show_gaps(config, args.category, args.limit)
     else:
         city = build_city_service(config)
-        app = create_app(city, build_grid(), build_advisor(city))
+        app = create_app(city, build_find_competitors(city), build_grid(), build_advisor(city))
         uvicorn.run(app, host="127.0.0.1", port=args.port)
 
 

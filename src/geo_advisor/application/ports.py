@@ -7,8 +7,9 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from typing import Literal, Protocol
 
+from geo_advisor.domain.competitors import Competitor
 from geo_advisor.domain.geometry import Point
-from geo_advisor.domain.models import CityData, Ground, Place, ResidentialBuilding
+from geo_advisor.domain.models import Category, CityData, Ground, Place, ResidentialBuilding
 
 
 @dataclass(frozen=True, slots=True)
@@ -38,6 +39,20 @@ class PlaceSource(Protocol):
     """A more reliable list of some places, used to fill the holes in the city data."""
 
     def load(self) -> tuple[Place, ...]: ...
+
+
+class LiveDirectoryError(Exception):
+    """The live directory cannot answer. The message is safe to show to the user."""
+
+
+class LiveDirectory(Protocol):
+    """An up-to-date directory of places that may be asked but not stored."""
+
+    def search(
+        self, category: Category, center: Point, radius_m: int
+    ) -> tuple[int, tuple[Competitor, ...]]:
+        """How many places there are in the radius, and the nearest of them."""
+        ...
 
 
 class CityRepository(Protocol):

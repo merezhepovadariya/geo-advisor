@@ -4,6 +4,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from geo_advisor.application.city_service import CityService
+from geo_advisor.application.find_competitors import FindCompetitors
 from geo_advisor.application.ports import AdvisorUnavailable
 from geo_advisor.domain.geometry import Point
 from geo_advisor.domain.models import Category, CityData, Place, PopulationCell
@@ -34,7 +35,7 @@ def city():
 
 @pytest.fixture
 def client(city):
-    return TestClient(create_app(city, H3Grid(), FakeAdvisor()))
+    return TestClient(create_app(city, FindCompetitors(city, None), H3Grid(), FakeAdvisor()))
 
 
 def test_page_and_heatmap(client):
@@ -47,9 +48,11 @@ def test_page_and_heatmap(client):
 
 def test_competitors_around_a_point(client):
     where = {"lat": POINT.lat, "lon": POINT.lon}
-    (found,) = client.get("/api/competitors/cafe", params=where).json()
+    answer = client.get("/api/competitors/cafe", params=where).json()
+    (found,) = answer["nearest"]
+    assert (answer["total"], answer["is_live"]) == (1, False)
     assert (found["name"], found["branches"], found["strength"]) == ("Кофе", 1, "weak")
-    assert client.get("/api/competitors/pharmacy", params=where).json() == []
+    assert client.get("/api/competitors/pharmacy", params=where).json()["total"] == 0
 
 
 def test_unknown_category_is_rejected(client):
