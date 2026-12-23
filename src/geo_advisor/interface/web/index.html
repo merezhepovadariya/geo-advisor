@@ -108,6 +108,7 @@ const STRENGTHS = {
   weak: { label: "слабый", color: "#3f7fd1" },
   unknown: { label: "нет данных", color: "#6b6b6b" },
 };
+const PRICE_SEGMENTS = { below_average: "ниже средних", premium: "премиум" };
 const competitorMarkers = L.layerGroup().addTo(map);
 
 function describeCompetitor(c) {
@@ -115,6 +116,9 @@ function describeCompetitor(c) {
   if (c.branches === 1) facts.push("одна точка");
   if (c.branches > 1) facts.push(`филиалов: ${c.branches}`);
   if (c.has_website) facts.push("есть сайт");
+  if (c.chain?.delivery) facts.push(`доставка: ${c.chain.delivery}`);
+  if (c.chain?.assortment) facts.push(`ассортимент: ${c.chain.assortment}`);
+  if (c.chain?.price_segment) facts.push(`цены: ${PRICE_SEGMENTS[c.chain.price_segment]} (${c.chain.price_evidence})`);
   return `${c.name ?? "Без названия"}, ${c.distance_m} м: ${facts.join(", ")}`;
 }
 

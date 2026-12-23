@@ -1,5 +1,6 @@
 import json
 from collections.abc import Sequence
+from dataclasses import asdict
 from typing import Any
 
 import anthropic
@@ -7,6 +8,7 @@ from anthropic import beta_tool
 
 from geo_advisor.application.city_service import CityService
 from geo_advisor.application.ports import AdvisorUnavailable, ChatTurn
+from geo_advisor.domain.chains import CHECKED_ON
 from geo_advisor.domain.gap_analysis import LocationReport
 from geo_advisor.domain.geometry import Point
 from geo_advisor.domain.models import Category
@@ -38,7 +40,11 @@ What the data can and cannot tell you:
   find_gaps ranks by it. Only residents are counted, so demand from office workers is understated.
 - A competitor's strength comes only from its number of branches in the city (1 is a single
   outlet) and whether a website is known. unknown means the map has no name for it, not that it
-  is weak. Prices and assortment are not known; never guess them from the brand.
+  is weak.
+- Delivery, assortment and price segment are known only for places with a chain field, checked on
+  {CHECKED_ON}. An empty value there means not confirmed. Never guess these from the brand. When you
+  mention a price segment, give its price_evidence. Do not compare assortment sizes between
+  chains: they come from different years and are counted differently.
 - Distances are straight-line, not walking routes.
 
 When you recommend where to open a business, name the main reason and say what to check on site
@@ -111,6 +117,7 @@ def build_tools(city: CityService) -> list[Any]:
                 "website": place.website,
                 "branches": city.profile_of(place).branches,
                 "strength": city.profile_of(place).strength,
+                "chain": asdict(chain) if (chain := city.profile_of(place).chain) else None,
                 "lat": place.point.lat,
                 "lon": place.point.lon,
             }

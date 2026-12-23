@@ -78,6 +78,7 @@ def create_app(city: CityService, grid: HexGrid, advisor: Advisor) -> FastAPI:
                 "branches": city.profile_of(place).branches,
                 "strength": city.profile_of(place).strength,
                 "has_website": place.website is not None,
+                "chain": city.profile_of(place).chain,
             }
             for distance, place in found
         ]

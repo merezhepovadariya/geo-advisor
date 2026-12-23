@@ -1,6 +1,12 @@
 import pytest
 
-from geo_advisor.domain.competitors import CompetitorProfile, CompetitorProfiles, Strength
+from geo_advisor.domain.chains import CHAINS
+from geo_advisor.domain.competitors import (
+    CompetitorProfile,
+    CompetitorProfiles,
+    Strength,
+    business_key,
+)
 from geo_advisor.domain.geometry import Point
 from geo_advisor.domain.models import Category, Place
 
@@ -50,3 +56,20 @@ def test_grocery_chain_counts_both_formats():
 def test_locally_known_business_is_strong_with_a_single_outlet():
     famous = place("АПТЕКАПЛЮС")
     assert CompetitorProfiles([famous]).of(famous).strength is Strength.STRONG
+
+
+def test_researched_chain_is_recognised_in_any_format():
+    shop = place("Magnum", Category.CONVENIENCE)
+    chain = CompetitorProfiles([shop]).of(shop).chain
+    assert chain is not None and chain.assortment
+    unknown = place("Magnum", Category.CAFE)
+    assert CompetitorProfiles([unknown]).of(unknown).chain is None
+
+
+@pytest.mark.parametrize("key", CHAINS)
+def test_chain_facts_are_reachable_and_sourced(key):
+    category, name = key
+    assert business_key(place(name, category)) == key
+    info = CHAINS[key]
+    assert info.sources and all(url.startswith("https://") for url in info.sources)
+    assert (info.price_segment is None) == (info.price_evidence is None)

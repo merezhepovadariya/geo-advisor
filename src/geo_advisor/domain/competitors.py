@@ -5,6 +5,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from enum import StrEnum
 
+from geo_advisor.domain.chains import CHAINS, ChainInfo
 from geo_advisor.domain.models import Category, Place
 
 LARGE_CHAIN = 5
@@ -53,6 +54,8 @@ class CompetitorProfile:
     """Places of the same business in the city: 1 is a single outlet, None is unknown."""
     has_website: bool
     known_as_strong: bool = False
+    chain: ChainInfo | None = None
+    """Delivery, assortment and prices, for the few chains that were researched."""
 
     @property
     def strength(self) -> Strength:
@@ -77,6 +80,7 @@ class CompetitorProfiles:
             branches=self._branches[key] if key else None,
             has_website=place.website is not None,
             known_as_strong=key in KNOWN_STRONG,
+            chain=CHAINS.get(key) if key else None,
         )
 
 
