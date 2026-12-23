@@ -1,4 +1,5 @@
 import urllib.error
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
@@ -31,18 +32,44 @@ def item(name, branches=1, rating=4.0, count=10):
     }
 
 
-def test_answer_is_parsed_and_rated():
+def reply_with(monkeypatch, answers):
+    """Makes 2GIS answer by rubric; returns the directory under test."""
+
+    def fake_fetch(url):
+        rubrics = parse_qs(urlsplit(url).query)["rubric_id"][0]
+        return answers[rubrics]
+
+    monkeypatch.setattr(twogis_directory, "fetch", fake_fetch)
+    return TwoGisDirectory("key")
+
+
+def found(total, *items):
+    return {"meta": {"code": 200}, "result": {"total": total, "items": list(items)}}
+
+
+def test_answer_is_parsed_and_rated(monkeypatch):
     items = [item("Сеть", branches=30), item("Любимая", rating=4.9, count=700), item("Тихая")]
-    total, found = parse_answer(
-        {"meta": {"code": 200}, "result": {"total": 22, "items": items}}, POINT
-    )
+    directory = reply_with(monkeypatch, {"207": found(22, *items)})
+    total, nearest = directory.search(Category.PHARMACY, POINT, 800)
     assert total == 22
-    assert [c.profile.strength for c in found] == [Strength.STRONG, Strength.STRONG, Strength.WEAK]
-    assert (found[0].address, found[0].distance_m) == ("Абая, 1", 0)
+    assert [c.profile.strength for c in nearest] == [
+        Strength.STRONG,
+        Strength.STRONG,
+        Strength.WEAK,
+    ]
+    assert (nearest[0].address, nearest[0].distance_m) == ("Абая, 1", 0)
+
+
+def test_coffee_houses_are_not_counted_as_cafes(monkeypatch):
+    coffee = item("Red Barista") | {"rubrics": [{"short_id": 162}, {"short_id": 112658}]}
+    grill = item("Шашлычная") | {"rubrics": [{"short_id": 161}]}
+    answers = {"161,112658,162": found(93, coffee, grill), "162": found(48, coffee)}
+    total, nearest = reply_with(monkeypatch, answers).search(Category.CAFE, POINT, 800)
+    assert (total, [c.name for c in nearest]) == (45, ["Шашлычная"])
 
 
 def test_nothing_found_is_not_an_error():
-    assert parse_answer({"meta": {"code": 404}}, POINT) == (0, ())
+    assert parse_answer({"meta": {"code": 404}}) == (0, [])
 
 
 def test_every_category_can_be_searched():
