@@ -22,6 +22,9 @@ class GroundKind(StrEnum):
     SCHOOL = "school"
     UNIVERSITY = "university"
     PARK = "park"
+    OFFICE = "office"
+    """Business centres and other office buildings."""
+    COWORKING = "coworking"
     RESTRICTED = "restricted"
     """Cemeteries, military sites, prisons, nature reserves."""
 

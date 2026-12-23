@@ -8,16 +8,30 @@ ATTRACTION_RADIUS_M = 200
 
 ATTRACTION: dict[Category, dict[GroundKind, float]] = {
     Category.PHARMACY: {GroundKind.HOSPITAL: 1.3, GroundKind.CLINIC: 1.3},
-    Category.CAFE: {GroundKind.PARK: 1.3, GroundKind.UNIVERSITY: 1.2},
+    Category.CAFE: {
+        GroundKind.PARK: 1.3,
+        GroundKind.OFFICE: 1.3,
+        GroundKind.COWORKING: 1.3,
+        GroundKind.UNIVERSITY: 1.2,
+    },
 }
 """How many times more customers a landmark next door is assumed to bring.
 
 Measured in Almaty: how much more common the category is among places within 200 m of such
 landmarks than among all other places. Shops near schools were checked too: no difference.
+Coworkings measured 1.4, but there are only 10 of them, so the factor is kept cautious.
 """
 
-CLOSED_GROUNDS = frozenset(GroundKind) - {GroundKind.CLINIC}
-"""A business cannot open on these grounds. A clinic is usually just a building on a street."""
+CLOSED_GROUNDS = frozenset(
+    {
+        GroundKind.HOSPITAL,
+        GroundKind.SCHOOL,
+        GroundKind.UNIVERSITY,
+        GroundKind.PARK,
+        GroundKind.RESTRICTED,
+    }
+)
+"""A business cannot open on these grounds. Clinics and offices are ordinary street buildings."""
 
 EXCEPTIONS: dict[Category, frozenset[GroundKind]] = {
     Category.CAFE: frozenset({GroundKind.PARK}),

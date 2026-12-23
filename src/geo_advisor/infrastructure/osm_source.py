@@ -27,6 +27,8 @@ CATEGORY_BY_TAG = {
 
 PHARMACY_NAME = re.compile("аптека|дәріхана|apteka|pharm", re.IGNORECASE)
 
+OFFICE_NAME = re.compile(r"бизнес.?центр|бизнес орталы|business.?cent|\bБЦ\b", re.IGNORECASE)
+
 GROUND_BY_TAG = {
     ("amenity", "hospital"): GroundKind.HOSPITAL,
     ("amenity", "clinic"): GroundKind.CLINIC,
@@ -34,6 +36,9 @@ GROUND_BY_TAG = {
     ("amenity", "kindergarten"): GroundKind.SCHOOL,
     ("amenity", "university"): GroundKind.UNIVERSITY,
     ("amenity", "college"): GroundKind.UNIVERSITY,
+    ("amenity", "coworking_space"): GroundKind.COWORKING,
+    ("office", "coworking"): GroundKind.COWORKING,
+    ("building", "office"): GroundKind.OFFICE,
     ("amenity", "prison"): GroundKind.RESTRICTED,
     ("leisure", "park"): GroundKind.PARK,
     ("leisure", "nature_reserve"): GroundKind.RESTRICTED,
@@ -85,7 +90,7 @@ class OsmFileSource:
             if living_area := living_area_m2(tags, outline):
                 buildings = assumed_homes if tags["building"] == "yes" else homes
                 buildings.append(ResidentialBuilding(point, living_area))
-            if kind := find_by_tag(GROUND_BY_TAG, tags):
+            if kind := ground_kind_of(tags):
                 grounds.append(Ground(kind, tags.get("name"), outline))
 
         # An untyped building in a school yard is part of the school, not somebody's home.
@@ -100,7 +105,7 @@ class OsmFileSource:
         objects = (
             osmium.FileProcessor(self._file, entities)
             .with_locations()
-            .with_filter(KeyFilter("amenity", "shop", "building", "leisure", "landuse"))
+            .with_filter(KeyFilter("amenity", "shop", "building", "leisure", "landuse", "office"))
         )
         for obj in objects:
             # The file covers the whole country, so check one corner before reading the rest.
@@ -165,6 +170,15 @@ def category_of(tags: Mapping[str, str]) -> Category | None:
     if tags.get("shop") == "chemist" and PHARMACY_NAME.search(tags.get("name", "")):
         return Category.PHARMACY
     return find_by_tag(CATEGORY_BY_TAG, tags)
+
+
+def ground_kind_of(tags: Mapping[str, str]) -> GroundKind | None:
+    if kind := find_by_tag(GROUND_BY_TAG, tags):
+        return kind
+    # Many business centres are drawn as plain buildings and only the name tells what they are.
+    if "building" in tags and OFFICE_NAME.search(tags.get("name", "")):
+        return GroundKind.OFFICE
+    return None
 
 
 def find_by_tag[T](mapping: Mapping[tuple[str, str], T], tags: Mapping[str, str]) -> T | None:

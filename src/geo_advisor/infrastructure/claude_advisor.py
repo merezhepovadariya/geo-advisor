@@ -34,7 +34,8 @@ What the data can and cannot tell you:
 - residents_per_outlet is how many residents within the radius a new outlet would get if they
   were shared equally with existing competitors. Higher means a bigger gap.
 - score is residents_per_outlet raised by up to 30% when a landmark in attractions is within 200 m:
-  hospitals and clinics help pharmacies, parks and universities help cafes. find_gaps ranks by it.
+  hospitals and clinics help pharmacies; parks, offices, coworkings and universities help cafes.
+  find_gaps ranks by it. Only residents are counted, so demand from office workers is understated.
 - A competitor's strength comes only from its number of branches in the city (1 is a single
   outlet) and whether a website is known. unknown means the map has no name for it, not that it
   is weak. Prices and assortment are not known; never guess them from the brand.

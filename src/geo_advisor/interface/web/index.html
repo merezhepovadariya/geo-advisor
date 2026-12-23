@@ -87,7 +87,7 @@ function colorScale(values) {
   return value => COLORS[limits.filter(limit => value >= limit).length];
 }
 
-const KIND_NAMES = { hospital: "больница", clinic: "поликлиника", park: "парк", university: "вуз" };
+const KIND_NAMES = { hospital: "больница", clinic: "поликлиника", park: "парк", university: "вуз", office: "офисы", coworking: "коворкинг" };
 
 // Names come from OpenStreetMap, which anyone can edit, so they are escaped.
 function escapeHtml(text) {

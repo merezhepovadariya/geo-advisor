@@ -12,10 +12,9 @@ from geo_advisor.domain.models import (
 )
 from geo_advisor.infrastructure.h3_grid import H3Grid
 from geo_advisor.infrastructure.osm_source import (
-    GROUND_BY_TAG,
     category_of,
-    find_by_tag,
     footprint_m2,
+    ground_kind_of,
     join_rings,
     living_area_m2,
 )
@@ -71,7 +70,10 @@ def test_osm_tags_are_recognised():
     assert category_of({"amenity": "bank"}) is None
     assert category_of({"shop": "chemist", "name": "АПТЕКАПЛЮС"}) is Category.PHARMACY
     assert category_of({"shop": "chemist", "name": "Хозяюшка"}) is None
-    assert find_by_tag(GROUND_BY_TAG, {"leisure": "park"}) is GroundKind.PARK
+    assert ground_kind_of({"leisure": "park"}) is GroundKind.PARK
+    assert ground_kind_of({"office": "coworking"}) is GroundKind.COWORKING
+    assert ground_kind_of({"building": "yes", "name": "БЦ Лотос"}) is GroundKind.OFFICE
+    assert ground_kind_of({"amenity": "cafe", "name": "Кафе в БЦ"}) is None
 
 
 def test_repository_returns_what_was_saved(tmp_path):

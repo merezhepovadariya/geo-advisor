@@ -86,6 +86,10 @@ def test_school_yard_is_not_recommended():
     assert [gap.point for gap in gaps] == [street.center]
 
 
+def test_office_building_does_not_block_a_business():
+    assert can_open(Category.CAFE, PopulationCell("a", CENTER, 100, {GroundKind.OFFICE: 0.9}))
+
+
 def test_cafe_may_open_in_a_park_but_a_supermarket_may_not():
     park = PopulationCell("park", CENTER, 100, {GroundKind.PARK: 0.9})
     assert can_open(Category.CAFE, park)
@@ -99,6 +103,7 @@ def test_cafe_may_open_in_a_park_but_a_supermarket_may_not():
         (Category.PHARMACY, GroundKind.HOSPITAL, 250, 1000),
         (Category.PHARMACY, GroundKind.PARK, 150, 1000),
         (Category.CAFE, GroundKind.PARK, 150, 1300),
+        (Category.CAFE, GroundKind.OFFICE, 150, 1300),
         (Category.SUPERMARKET, GroundKind.PARK, 150, 1000),
     ],
 )
