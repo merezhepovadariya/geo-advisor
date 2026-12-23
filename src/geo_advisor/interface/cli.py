@@ -43,5 +43,6 @@ def show_gaps(config: Config, category: Category, limit: int) -> None:
         print(
             f"{report.point.lat:.5f}, {report.point.lon:.5f}  "
             f"residents ~{report.residents}, competitors {report.competitors}, "
-            f"residents per outlet ~{report.residents_per_outlet}"
+            f"residents per outlet ~{report.residents_per_outlet}, "
+            f"nearby: {', '.join(m.name or m.kind for m in report.attractions) or '-'}"
         )

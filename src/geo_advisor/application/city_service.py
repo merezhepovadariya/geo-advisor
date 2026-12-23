@@ -7,6 +7,7 @@ from geo_advisor.domain.gap_analysis import (
     best_locations,
 )
 from geo_advisor.domain.geometry import Point, SpatialIndex
+from geo_advisor.domain.location_rules import can_open
 from geo_advisor.domain.models import Category, CityData, Place
 
 
@@ -15,8 +16,8 @@ class CityService:
 
     def __init__(self, city: CityData) -> None:
         self._places = SpatialIndex(city.places, lambda place: place.point)
+        self._cells = {cell.id: cell for cell in city.population}
         self._analysis = GapAnalysis(city)
-        self.non_commercial_cells = {c.id for c in city.population if not c.is_commercial}
         # The city does not change while the app runs, so each category is analysed once.
         self.reports_by_cell = cache(self._analysis.report_all)
 
@@ -31,6 +32,9 @@ class CityService:
     ) -> LocationReport:
         return self._analysis.report(category, point, radius_m)
 
+    def can_open(self, category: Category, cell_id: str) -> bool:
+        return can_open(category, self._cells[cell_id])
+
     def find_gaps(
         self,
         category: Category,
@@ -41,12 +45,12 @@ class CityService:
         """Best places for a new outlet, in the whole city or around one point.
 
         Poorly mapped areas are left out: there a gap says more about the map than the city.
-        So are cells mostly taken by schools, parks and other non-commercial grounds.
+        So are cells mostly taken by grounds where this category cannot open.
         """
         reports = [
             report
             for cell_id, report in self.reports_by_cell(category).items()
-            if report.is_well_mapped and cell_id not in self.non_commercial_cells
+            if report.is_well_mapped and self.can_open(category, cell_id)
         ]
         if near is not None:
             reports = [r for r in reports if near.distance_to(r.point) <= within_m]

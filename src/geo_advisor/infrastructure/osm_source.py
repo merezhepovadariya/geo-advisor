@@ -12,7 +12,7 @@ from osmium.filter import IdFilter, KeyFilter
 
 from geo_advisor.application.ports import RawCity
 from geo_advisor.domain.geometry import METERS_PER_DEGREE, Point
-from geo_advisor.domain.models import Category, Place, ResidentialBuilding
+from geo_advisor.domain.models import Category, Ground, GroundKind, Place, ResidentialBuilding
 from geo_advisor.infrastructure.h3_grid import tile_at, tiles_inside
 
 CATEGORY_BY_TAG = {
@@ -24,10 +24,18 @@ CATEGORY_BY_TAG = {
     ("shop", "hairdresser"): Category.HAIRDRESSER,
 }
 
-NON_COMMERCIAL_GROUNDS = {
-    "amenity": {"school", "kindergarten", "college", "university", "hospital", "prison"},
-    "leisure": {"park", "nature_reserve"},
-    "landuse": {"cemetery", "military"},
+GROUND_BY_TAG = {
+    ("amenity", "hospital"): GroundKind.HOSPITAL,
+    ("amenity", "clinic"): GroundKind.CLINIC,
+    ("amenity", "school"): GroundKind.SCHOOL,
+    ("amenity", "kindergarten"): GroundKind.SCHOOL,
+    ("amenity", "university"): GroundKind.UNIVERSITY,
+    ("amenity", "college"): GroundKind.UNIVERSITY,
+    ("amenity", "prison"): GroundKind.RESTRICTED,
+    ("leisure", "park"): GroundKind.PARK,
+    ("leisure", "nature_reserve"): GroundKind.RESTRICTED,
+    ("landuse", "cemetery"): GroundKind.RESTRICTED,
+    ("landuse", "military"): GroundKind.RESTRICTED,
 }
 
 DEFAULT_FLOORS = {"apartments": 5, "residential": 2, "house": 1, "detached": 1}
@@ -53,10 +61,10 @@ class OsmFileSource:
         places: list[Place] = []
         homes: list[ResidentialBuilding] = []
         assumed_homes: list[ResidentialBuilding] = []
-        non_commercial_areas: list[list[Point]] = []
+        grounds: list[Ground] = []
         for osm_id, tags, outline in self._city_objects():
             point = center(outline)
-            if category := category_of(tags):
+            if category := find_by_tag(CATEGORY_BY_TAG, tags):
                 places.append(
                     Place(
                         id=osm_id,
@@ -70,13 +78,13 @@ class OsmFileSource:
             if living_area := living_area_m2(tags, outline):
                 buildings = assumed_homes if tags["building"] == "yes" else homes
                 buildings.append(ResidentialBuilding(point, living_area))
-            if is_non_commercial_ground(tags, outline):
-                non_commercial_areas.append(outline)
+            if kind := find_by_tag(GROUND_BY_TAG, tags):
+                grounds.append(Ground(kind, tags.get("name"), outline))
 
         # An untyped building in a school yard is part of the school, not somebody's home.
-        grounds = {tile for area in non_commercial_areas for tile in tiles_inside(area)}
-        homes += [home for home in assumed_homes if tile_at(home.point) not in grounds]
-        return RawCity(tuple(places), tuple(homes), tuple(non_commercial_areas))
+        ground_tiles = {tile for g in grounds if g.is_area for tile in tiles_inside(g.outline)}
+        homes += [home for home in assumed_homes if tile_at(home.point) not in ground_tiles]
+        return RawCity(tuple(places), tuple(homes), tuple(grounds))
 
     def _city_objects(self) -> Iterator[tuple[str, Mapping[str, str], list[Point]]]:
         """Tagged nodes and ways inside the city as (id, tags, outline)."""
@@ -145,18 +153,8 @@ def join_rings(ways: list[list[int]]) -> list[list[int]]:
     return rings
 
 
-def category_of(tags: Mapping[str, str]) -> Category | None:
-    for key in ("amenity", "shop"):
-        if category := CATEGORY_BY_TAG.get((key, tags.get(key, ""))):
-            return category
-    return None
-
-
-def is_non_commercial_ground(tags: Mapping[str, str], outline: list[Point]) -> bool:
-    is_closed = len(outline) >= 4 and outline[0] == outline[-1]
-    return is_closed and any(
-        tags.get(key) in values for key, values in NON_COMMERCIAL_GROUNDS.items()
-    )
+def find_by_tag[T](mapping: Mapping[tuple[str, str], T], tags: Mapping[str, str]) -> T | None:
+    return next((mapping[tag] for tag in mapping if tags.get(tag[0]) == tag[1]), None)
 
 
 def living_area_m2(tags: Mapping[str, str], outline: list[Point]) -> float:

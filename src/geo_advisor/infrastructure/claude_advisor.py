@@ -26,13 +26,15 @@ question depends on a location and there is no point, ask them to click one.
 
 What the data can and cannot tell you:
 - Places come from OpenStreetMap, which is incomplete. find_gaps skips poorly mapped areas and
-  cells mostly taken by schools, hospitals, parks and similar grounds. If is_well_mapped is false
-  for a location, say that its competitor count cannot be trusted and do not recommend opening
-  there on this data.
+  cells mostly taken by schools, hospitals, parks and similar grounds (cafes may open in parks).
+  If is_well_mapped is false for a location, say that its competitor count cannot be trusted and
+  do not recommend opening there on this data.
 - There are no ratings or reviews. Never imply that a place is good; say what is known about it.
 - Residents are estimated from the size of residential buildings, so treat them as approximate.
 - residents_per_outlet is how many residents within the radius a new outlet would get if they
   were shared equally with existing competitors. Higher means a bigger gap.
+- score is residents_per_outlet raised by up to 30% when a landmark in attractions is within 200 m:
+  hospitals and clinics help pharmacies, parks and universities help cafes. find_gaps ranks by it.
 - Distances are straight-line, not walking routes.
 
 When you recommend where to open a business, name the main reason and say what to check on site
@@ -147,6 +149,8 @@ def describe(report: LocationReport) -> dict[str, Any]:
         "competitors": report.competitors,
         "nearest_competitor_m": report.nearest_competitor_m,
         "residents_per_outlet": report.residents_per_outlet,
+        "score": report.score,
+        "attractions": [{"kind": m.kind, "name": m.name} for m in report.attractions],
         "mapped_places": report.mapped_places,
         "is_well_mapped": report.is_well_mapped,
     }

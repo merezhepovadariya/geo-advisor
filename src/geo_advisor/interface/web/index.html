@@ -50,7 +50,7 @@
     </select>
     <div class="legend"><span>хватает</span><span class="scale"></span><span>не хватает</span></div>
     <div class="legend"><span class="unknown"></span><span>мало данных, выводы делать нельзя</span></div>
-    <div class="legend"><span class="unknown closed"></span><span>в основном школы, больницы, парки</span></div>
+    <div class="legend"><span class="unknown closed"></span><span>здесь открыться нельзя: школа, больница, парк…</span></div>
   </header>
   <div id="chat" aria-live="polite">
     <p class="assistant">Нажмите точку на карте и спросите, например: «Стоит ли открыть здесь аптеку?» или «Где рядом выпить кофе?»</p>
@@ -82,25 +82,37 @@ function colorScale(values) {
   return value => COLORS[limits.filter(limit => value >= limit).length];
 }
 
+const KIND_NAMES = { hospital: "больница", clinic: "поликлиника", park: "парк", university: "вуз" };
+
+// Names come from OpenStreetMap, which anyone can edit, so they are escaped.
+function attractionsText(attractions) {
+  if (!attractions.length) return "";
+  const names = attractions.map(a => a.name ? `${KIND_NAMES[a.kind]} «${a.name}»` : KIND_NAMES[a.kind]);
+  const text = document.createElement("span");
+  text.textContent = "Рядом: " + names.join(", ");
+  return "<br>" + text.innerHTML;
+}
+
 async function showHeatmap() {
   const category = $("category").value;
   const data = await (await fetch(`/api/heatmap/${category}`)).json();
   if (category !== $("category").value) return; // the user has already switched
   const color = colorScale(
-    data.features.filter(f => f.properties.is_well_mapped && f.properties.is_commercial).map(f => f.properties.residents_per_outlet));
+    data.features.filter(f => f.properties.is_well_mapped && f.properties.can_open).map(f => f.properties.score));
   cells?.remove();
   cells = L.geoJSON(data, {
-    style: ({ properties: p }) => !p.is_commercial
+    style: ({ properties: p }) => !p.can_open
       ? { stroke: false, fillOpacity: 0.45, fillColor: CLOSED }
       : p.is_well_mapped
-      ? { stroke: false, fillOpacity: 0.6, fillColor: color(p.residents_per_outlet) }
+      ? { stroke: false, fillOpacity: 0.6, fillColor: color(p.score) }
       : { stroke: false, fillOpacity: 0.3, fillColor: UNKNOWN },
     onEachFeature: (f, layer) => layer.bindTooltip(
       `Жителей в 800 м: ~${f.properties.residents.toLocaleString("ru")}<br>` +
       `Конкурентов: ${f.properties.competitors}<br>` +
       `Жителей на точку: ~${f.properties.residents_per_outlet.toLocaleString("ru")}` +
+      attractionsText(f.properties.attractions) +
       (f.properties.is_well_mapped ? "" : "<br><b>Район плохо размечен в OSM</b>") +
-      (f.properties.is_commercial ? "" : "<br><b>В основном школы, больницы, парки</b>")),
+      (f.properties.can_open ? "" : "<br><b>Открыться нельзя: школа, больница, парк…</b>")),
   }).addTo(map);
 }
 

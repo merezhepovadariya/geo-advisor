@@ -1,5 +1,6 @@
 from geo_advisor.application.ports import CityRepository, CitySource, HexGrid
-from geo_advisor.domain.models import CityData
+from geo_advisor.domain.geometry import points_along
+from geo_advisor.domain.models import CityData, Ground, GroundKind, Landmark
 from geo_advisor.domain.population import distribute_population
 
 
@@ -21,8 +22,21 @@ class ImportCity:
             self._total_residents,
             self._grid.cell_of,
             self._grid.center_of,
-            self._grid.covered_share(raw.non_commercial_areas),
+            self._ground_shares(raw.grounds),
         )
-        city = CityData(places=raw.places, population=population)
+        landmarks = tuple(
+            Landmark(ground.kind, ground.name, point)
+            for ground in raw.grounds
+            for point in points_along(ground.outline)
+        )
+        city = CityData(places=raw.places, population=population, landmarks=landmarks)
         self._repository.save(city)
         return city
+
+    def _ground_shares(self, grounds: tuple[Ground, ...]) -> dict[str, dict[GroundKind, float]]:
+        shares: dict[str, dict[GroundKind, float]] = {}
+        for kind in GroundKind:
+            outlines = [g.outline for g in grounds if g.kind is kind and g.is_area]
+            for cell_id, share in self._grid.covered_share(outlines).items():
+                shares.setdefault(cell_id, {})[kind] = share
+        return shares

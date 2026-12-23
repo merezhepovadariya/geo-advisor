@@ -49,7 +49,7 @@ def create_app(city: CityService, grid: HexGrid, advisor: Advisor) -> FastAPI:
                         "coordinates": [closed_ring(grid.boundary_of(cell_id))],
                     },
                     "properties": report_json(report)
-                    | {"is_commercial": cell_id not in city.non_commercial_cells},
+                    | {"can_open": city.can_open(category, cell_id)},
                 }
                 for cell_id, report in city.reports_by_cell(category).items()
             ],
@@ -81,6 +81,8 @@ def report_json(report: LocationReport) -> dict[str, Any]:
         "competitors": report.competitors,
         "nearest_competitor_m": report.nearest_competitor_m,
         "residents_per_outlet": report.residents_per_outlet,
+        "score": report.score,
+        "attractions": [{"kind": m.kind, "name": m.name} for m in report.attractions],
         "is_well_mapped": report.is_well_mapped,
     }
 

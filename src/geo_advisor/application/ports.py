@@ -8,15 +8,14 @@ from dataclasses import dataclass
 from typing import Literal, Protocol
 
 from geo_advisor.domain.geometry import Point
-from geo_advisor.domain.models import CityData, Place, ResidentialBuilding
+from geo_advisor.domain.models import CityData, Ground, Place, ResidentialBuilding
 
 
 @dataclass(frozen=True, slots=True)
 class RawCity:
     places: tuple[Place, ...]
     buildings: tuple[ResidentialBuilding, ...]
-    non_commercial_areas: tuple[list[Point], ...]
-    """Outlines of grounds where a business cannot open: schools, hospitals, parks and so on."""
+    grounds: tuple[Ground, ...]
 
 
 @dataclass(frozen=True, slots=True)

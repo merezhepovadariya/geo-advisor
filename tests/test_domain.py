@@ -2,10 +2,13 @@ import pytest
 
 from geo_advisor.application.city_service import CityService
 from geo_advisor.domain.gap_analysis import GapAnalysis, best_locations
-from geo_advisor.domain.geometry import Point, SpatialIndex
+from geo_advisor.domain.geometry import Point, SpatialIndex, points_along
+from geo_advisor.domain.location_rules import can_open
 from geo_advisor.domain.models import (
     Category,
     CityData,
+    GroundKind,
+    Landmark,
     Place,
     PopulationCell,
     ResidentialBuilding,
@@ -76,11 +79,51 @@ def test_poorly_mapped_area_is_not_recommended():
 
 
 def test_school_yard_is_not_recommended():
-    school = PopulationCell("school", CENTER, 900, non_commercial_share=0.8)
+    school = PopulationCell("school", CENTER, 900, {GroundKind.SCHOOL: 0.8})
     street = PopulationCell("street", north(5000), 500)
     places = tuple(Place(f"c{m}", Category.CAFE, None, north(m)) for m in (0, 5000))
     gaps = CityService(CityData(places, (school, street))).find_gaps(Category.PHARMACY, limit=5)
     assert [gap.point for gap in gaps] == [street.center]
+
+
+def test_cafe_may_open_in_a_park_but_a_supermarket_may_not():
+    park = PopulationCell("park", CENTER, 100, {GroundKind.PARK: 0.9})
+    assert can_open(Category.CAFE, park)
+    assert not can_open(Category.SUPERMARKET, park)
+
+
+@pytest.mark.parametrize(
+    ("category", "kind", "distance_m", "expected"),
+    [
+        (Category.PHARMACY, GroundKind.HOSPITAL, 150, 1300),
+        (Category.PHARMACY, GroundKind.HOSPITAL, 250, 1000),
+        (Category.PHARMACY, GroundKind.PARK, 150, 1000),
+        (Category.CAFE, GroundKind.PARK, 150, 1300),
+        (Category.SUPERMARKET, GroundKind.PARK, 150, 1000),
+    ],
+)
+def test_landmark_next_door_raises_the_score(category, kind, distance_m, expected):
+    city = CityData(
+        places=(),
+        population=(PopulationCell("a", CENTER, 1000),),
+        landmarks=(Landmark(kind, None, north(distance_m)),),
+    )
+    assert GapAnalysis(city).report(category, CENTER).score == expected
+
+
+def test_several_landmarks_do_not_multiply():
+    landmarks = tuple(
+        Landmark(kind, kind, CENTER) for kind in (GroundKind.PARK, GroundKind.UNIVERSITY)
+    )
+    city = CityData((), (PopulationCell("a", CENTER, 1000),), landmarks)
+    report = GapAnalysis(city).report(Category.CAFE, CENTER)
+    assert (report.score, len(report.attractions)) == (1300, 2)
+
+
+def test_long_edges_get_intermediate_points():
+    points = points_along([CENTER, north(120), north(120)])
+    assert len(points) == 4
+    assert points_along([CENTER]) == [CENTER]
 
 
 def test_best_locations_do_not_overlap():
@@ -98,7 +141,7 @@ def test_population_is_split_by_living_area():
         total_residents=1000,
         cell_of=lambda p: "near" if p == CENTER else "far",
         center_of=lambda _: CENTER,
-        non_commercial_share={"far": 0.7},
+        ground_shares={"far": {GroundKind.SCHOOL: 0.7}},
     )
     assert {c.id: c.residents for c in cells} == {"near": 750, "far": 250}
-    assert {c.id: c.is_commercial for c in cells} == {"near": True, "far": False}
+    assert {c.id: c.ground_shares for c in cells} == {"near": {}, "far": {"school": 0.7}}

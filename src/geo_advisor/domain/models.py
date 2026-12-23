@@ -1,6 +1,7 @@
 """The things the application talks about."""
 
-from dataclasses import dataclass
+from collections.abc import Mapping
+from dataclasses import dataclass, field
 from enum import StrEnum
 
 from geo_advisor.domain.geometry import Point
@@ -13,6 +14,39 @@ class Category(StrEnum):
     CONVENIENCE = "convenience"
     DENTIST = "dentist"
     HAIRDRESSER = "hairdresser"
+
+
+class GroundKind(StrEnum):
+    HOSPITAL = "hospital"
+    CLINIC = "clinic"
+    SCHOOL = "school"
+    UNIVERSITY = "university"
+    PARK = "park"
+    RESTRICTED = "restricted"
+    """Cemeteries, military sites, prisons, nature reserves."""
+
+
+@dataclass(frozen=True, slots=True)
+class Ground:
+    """The territory of a school, a hospital, a park and so on."""
+
+    kind: GroundKind
+    name: str | None
+    outline: list[Point]
+
+    @property
+    def is_area(self) -> bool:
+        """False when only a single point or an open line is known."""
+        return len(self.outline) >= 4 and self.outline[0] == self.outline[-1]
+
+
+@dataclass(frozen=True, slots=True)
+class Landmark:
+    """One point on the edge of a ground. A large park is many landmarks."""
+
+    kind: GroundKind
+    name: str | None
+    point: Point
 
 
 @dataclass(frozen=True, slots=True)
@@ -38,13 +72,8 @@ class PopulationCell:
     id: str
     center: Point
     residents: float
-    non_commercial_share: float = 0
-    """Part of the cell taken by schools, hospitals, parks and the like, from 0 to 1."""
-
-    @property
-    def is_commercial(self) -> bool:
-        """Whether a business could open here: at least half of the cell is not off limits."""
-        return self.non_commercial_share <= 0.5
+    ground_shares: Mapping[GroundKind, float] = field(default_factory=dict)
+    """Which part of the cell each kind of ground takes, from 0 to 1."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -53,3 +82,4 @@ class CityData:
 
     places: tuple[Place, ...]
     population: tuple[PopulationCell, ...]
+    landmarks: tuple[Landmark, ...] = ()

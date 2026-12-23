@@ -23,6 +23,18 @@ class Point:
         return 2 * EARTH_RADIUS_M * asin(sqrt(a))
 
 
+def points_along(outline: list[Point], step_m: float = 50) -> list[Point]:
+    """Points on the outline no further than step_m apart, so distance to its edge is accurate."""
+    points = outline[:1]
+    for start, end in zip(outline, outline[1:], strict=False):
+        parts = ceil(start.distance_to(end) / step_m)
+        for i in range(1, parts + 1):
+            lat = start.lat + (end.lat - start.lat) * i / parts
+            lon = start.lon + (end.lon - start.lon) * i / parts
+            points.append(Point(lat, lon))
+    return points
+
+
 class SpatialIndex[T]:
     """Groups items into square buckets so a radius search checks only nearby ones."""
 
