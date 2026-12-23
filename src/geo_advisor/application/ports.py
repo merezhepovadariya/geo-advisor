@@ -3,7 +3,7 @@
 Infrastructure implements these protocols; the application never imports it.
 """
 
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from typing import Literal, Protocol
 
@@ -15,6 +15,8 @@ from geo_advisor.domain.models import CityData, Place, ResidentialBuilding
 class RawCity:
     places: tuple[Place, ...]
     buildings: tuple[ResidentialBuilding, ...]
+    non_commercial_areas: tuple[list[Point], ...]
+    """Outlines of grounds where a business cannot open: schools, hospitals, parks and so on."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -47,6 +49,10 @@ class HexGrid(Protocol):
     def center_of(self, cell_id: str) -> Point: ...
 
     def boundary_of(self, cell_id: str) -> list[Point]: ...
+
+    def covered_share(self, areas: Iterable[list[Point]]) -> dict[str, float]:
+        """Which part of each cell the areas cover, from 0 to 1. Untouched cells are omitted."""
+        ...
 
 
 class Advisor(Protocol):

@@ -13,6 +13,7 @@ from osmium.filter import IdFilter, KeyFilter
 from geo_advisor.application.ports import RawCity
 from geo_advisor.domain.geometry import METERS_PER_DEGREE, Point
 from geo_advisor.domain.models import Category, Place, ResidentialBuilding
+from geo_advisor.infrastructure.h3_grid import tile_at, tiles_inside
 
 CATEGORY_BY_TAG = {
     ("amenity", "pharmacy"): Category.PHARMACY,
@@ -21,6 +22,12 @@ CATEGORY_BY_TAG = {
     ("shop", "supermarket"): Category.SUPERMARKET,
     ("shop", "convenience"): Category.CONVENIENCE,
     ("shop", "hairdresser"): Category.HAIRDRESSER,
+}
+
+NON_COMMERCIAL_GROUNDS = {
+    "amenity": {"school", "kindergarten", "college", "university", "hospital", "prison"},
+    "leisure": {"park", "nature_reserve"},
+    "landuse": {"cemetery", "military"},
 }
 
 DEFAULT_FLOORS = {"apartments": 5, "residential": 2, "house": 1, "detached": 1}
@@ -44,7 +51,9 @@ class OsmFileSource:
         if not self._file.exists():
             download(self._url, self._file)
         places: list[Place] = []
-        buildings: list[ResidentialBuilding] = []
+        homes: list[ResidentialBuilding] = []
+        assumed_homes: list[ResidentialBuilding] = []
+        non_commercial_areas: list[list[Point]] = []
         for osm_id, tags, outline in self._city_objects():
             point = center(outline)
             if category := category_of(tags):
@@ -59,8 +68,15 @@ class OsmFileSource:
                     )
                 )
             if living_area := living_area_m2(tags, outline):
+                buildings = assumed_homes if tags["building"] == "yes" else homes
                 buildings.append(ResidentialBuilding(point, living_area))
-        return RawCity(tuple(places), tuple(buildings))
+            if is_non_commercial_ground(tags, outline):
+                non_commercial_areas.append(outline)
+
+        # An untyped building in a school yard is part of the school, not somebody's home.
+        grounds = {tile for area in non_commercial_areas for tile in tiles_inside(area)}
+        homes += [home for home in assumed_homes if tile_at(home.point) not in grounds]
+        return RawCity(tuple(places), tuple(homes), tuple(non_commercial_areas))
 
     def _city_objects(self) -> Iterator[tuple[str, Mapping[str, str], list[Point]]]:
         """Tagged nodes and ways inside the city as (id, tags, outline)."""
@@ -69,7 +85,7 @@ class OsmFileSource:
         objects = (
             osmium.FileProcessor(self._file, entities)
             .with_locations()
-            .with_filter(KeyFilter("amenity", "shop", "building"))
+            .with_filter(KeyFilter("amenity", "shop", "building", "leisure", "landuse"))
         )
         for obj in objects:
             # The file covers the whole country, so check one corner before reading the rest.
@@ -134,6 +150,13 @@ def category_of(tags: Mapping[str, str]) -> Category | None:
         if category := CATEGORY_BY_TAG.get((key, tags.get(key, ""))):
             return category
     return None
+
+
+def is_non_commercial_ground(tags: Mapping[str, str], outline: list[Point]) -> bool:
+    is_closed = len(outline) >= 4 and outline[0] == outline[-1]
+    return is_closed and any(
+        tags.get(key) in values for key, values in NON_COMMERCIAL_GROUNDS.items()
+    )
 
 
 def living_area_m2(tags: Mapping[str, str], outline: list[Point]) -> float:

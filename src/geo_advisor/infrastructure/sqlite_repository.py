@@ -13,7 +13,8 @@ CREATE TABLE places (
     lat REAL NOT NULL, lon REAL NOT NULL, cuisine TEXT, opening_hours TEXT
 );
 CREATE TABLE population (
-    id TEXT PRIMARY KEY, lat REAL NOT NULL, lon REAL NOT NULL, residents REAL NOT NULL
+    id TEXT PRIMARY KEY, lat REAL NOT NULL, lon REAL NOT NULL, residents REAL NOT NULL,
+    non_commercial_share REAL NOT NULL
 );
 """
 
@@ -35,8 +36,11 @@ class SqliteCityRepository:
                 ],
             )
             db.executemany(
-                "INSERT INTO population VALUES (?, ?, ?, ?)",
-                [(c.id, c.center.lat, c.center.lon, c.residents) for c in city.population],
+                "INSERT INTO population VALUES (?, ?, ?, ?, ?)",
+                [
+                    (c.id, c.center.lat, c.center.lon, c.residents, c.non_commercial_share)
+                    for c in city.population
+                ],
             )
 
     def load(self) -> CityData:
@@ -50,9 +54,9 @@ class SqliteCityRepository:
                 )
             )
             population = tuple(
-                PopulationCell(id_, Point(lat, lon), residents)
-                for id_, lat, lon, residents in db.execute(
-                    "SELECT id, lat, lon, residents FROM population"
+                PopulationCell(id_, Point(lat, lon), residents, share)
+                for id_, lat, lon, residents, share in db.execute(
+                    "SELECT id, lat, lon, residents, non_commercial_share FROM population"
                 )
             )
         return CityData(places, population)

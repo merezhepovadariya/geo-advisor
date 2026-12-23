@@ -17,7 +17,11 @@ class ImportCity:
     def run(self) -> CityData:
         raw = self._source.load()
         population = distribute_population(
-            raw.buildings, self._total_residents, self._grid.cell_of, self._grid.center_of
+            raw.buildings,
+            self._total_residents,
+            self._grid.cell_of,
+            self._grid.center_of,
+            self._grid.covered_share(raw.non_commercial_areas),
         )
         city = CityData(places=raw.places, population=population)
         self._repository.save(city)

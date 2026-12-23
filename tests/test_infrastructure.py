@@ -2,9 +2,11 @@ import pytest
 
 from geo_advisor.domain.geometry import Point
 from geo_advisor.domain.models import Category, CityData, Place, PopulationCell
+from geo_advisor.infrastructure.h3_grid import H3Grid
 from geo_advisor.infrastructure.osm_source import (
     category_of,
     footprint_m2,
+    is_non_commercial_ground,
     join_rings,
     living_area_m2,
 )
@@ -40,6 +42,21 @@ def test_living_area(tags, side_m, expected):
     assert living_area_m2(tags, square(side_m)) == pytest.approx(expected, rel=0.01)
 
 
+def test_only_closed_outlines_are_grounds():
+    assert is_non_commercial_ground({"amenity": "school"}, square(100))
+    assert not is_non_commercial_ground({"amenity": "school"}, square(100)[:1])
+    assert not is_non_commercial_ground({"amenity": "cafe"}, square(100))
+
+
+def test_covered_share_counts_overlapping_areas_once():
+    grid = H3Grid()
+    cell = grid.cell_of(Point(43.24, 76.91))
+    whole_cell = grid.boundary_of(cell)
+    share = grid.covered_share([whole_cell, whole_cell])[cell]
+    assert share == pytest.approx(1, abs=0.15)
+    assert grid.covered_share([]) == {}
+
+
 def test_category_comes_from_amenity_or_shop():
     assert category_of({"amenity": "cafe"}) is Category.CAFE
     assert category_of({"shop": "supermarket"}) is Category.SUPERMARKET
@@ -51,7 +68,7 @@ def test_repository_returns_what_was_saved(tmp_path):
     point = Point(43.24, 76.91)
     city = CityData(
         places=(Place("n1", Category.CAFE, "Кофе", point, "coffee_shop", "08:00-22:00"),),
-        population=(PopulationCell("cell", point, 12.5),),
+        population=(PopulationCell("cell", point, 12.5, 0.25),),
     )
     repository.save(city)
     repository.save(city)  # a second import replaces the first

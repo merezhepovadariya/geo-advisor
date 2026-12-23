@@ -75,6 +75,14 @@ def test_poorly_mapped_area_is_not_recommended():
     assert [gap.point for gap in gaps] == [CENTER]
 
 
+def test_school_yard_is_not_recommended():
+    school = PopulationCell("school", CENTER, 900, non_commercial_share=0.8)
+    street = PopulationCell("street", north(5000), 500)
+    places = tuple(Place(f"c{m}", Category.CAFE, None, north(m)) for m in (0, 5000))
+    gaps = CityService(CityData(places, (school, street))).find_gaps(Category.PHARMACY, limit=5)
+    assert [gap.point for gap in gaps] == [street.center]
+
+
 def test_best_locations_do_not_overlap():
     cells = tuple(PopulationCell(str(m), north(m), 1000 + m) for m in (0, 200, 400, 2000))
     reports = GapAnalysis(CityData((), cells)).report_all(Category.PHARMACY).values()
@@ -90,5 +98,7 @@ def test_population_is_split_by_living_area():
         total_residents=1000,
         cell_of=lambda p: "near" if p == CENTER else "far",
         center_of=lambda _: CENTER,
+        non_commercial_share={"far": 0.7},
     )
     assert {c.id: c.residents for c in cells} == {"near": 750, "far": 250}
+    assert {c.id: c.is_commercial for c in cells} == {"near": True, "far": False}

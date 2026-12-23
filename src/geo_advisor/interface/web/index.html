@@ -20,6 +20,7 @@
   .legend { display: flex; align-items: center; gap: 8px; margin-top: 10px; font-size: 13px; color: #546663; }
   .scale { flex: 1; height: 8px; border-radius: 4px; background: linear-gradient(90deg, #e3efec, #6fb3a8, #0b5049); }
   .unknown { width: 14px; height: 14px; border-radius: 3px; background: #9a9a9a; }
+  .closed { background: #d9a441; }
   #chat { flex: 1; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
   #chat p { margin: 0; padding: 9px 12px; border-radius: 8px; white-space: pre-wrap; overflow-wrap: anywhere; }
   .user { background: #0b6b62; color: #fff; align-self: flex-end; }
@@ -49,6 +50,7 @@
     </select>
     <div class="legend"><span>хватает</span><span class="scale"></span><span>не хватает</span></div>
     <div class="legend"><span class="unknown"></span><span>мало данных, выводы делать нельзя</span></div>
+    <div class="legend"><span class="unknown closed"></span><span>в основном школы, больницы, парки</span></div>
   </header>
   <div id="chat" aria-live="polite">
     <p class="assistant">Нажмите точку на карте и спросите, например: «Стоит ли открыть здесь аптеку?» или «Где рядом выпить кофе?»</p>
@@ -68,7 +70,7 @@ L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
   attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
 }).addTo(map);
 
-const UNKNOWN = "#9a9a9a";
+const UNKNOWN = "#9a9a9a", CLOSED = "#d9a441";
 const COLORS = ["#e3efec", "#b5d8d1", "#6fb3a8", "#2f8579", "#0b5049"];
 const conversation = [];
 let selected = null, marker = null, cells = null;
@@ -85,17 +87,20 @@ async function showHeatmap() {
   const data = await (await fetch(`/api/heatmap/${category}`)).json();
   if (category !== $("category").value) return; // the user has already switched
   const color = colorScale(
-    data.features.filter(f => f.properties.is_well_mapped).map(f => f.properties.residents_per_outlet));
+    data.features.filter(f => f.properties.is_well_mapped && f.properties.is_commercial).map(f => f.properties.residents_per_outlet));
   cells?.remove();
   cells = L.geoJSON(data, {
-    style: ({ properties: p }) => p.is_well_mapped
+    style: ({ properties: p }) => !p.is_commercial
+      ? { stroke: false, fillOpacity: 0.45, fillColor: CLOSED }
+      : p.is_well_mapped
       ? { stroke: false, fillOpacity: 0.6, fillColor: color(p.residents_per_outlet) }
       : { stroke: false, fillOpacity: 0.3, fillColor: UNKNOWN },
     onEachFeature: (f, layer) => layer.bindTooltip(
       `Жителей в 800 м: ~${f.properties.residents.toLocaleString("ru")}<br>` +
       `Конкурентов: ${f.properties.competitors}<br>` +
       `Жителей на точку: ~${f.properties.residents_per_outlet.toLocaleString("ru")}` +
-      (f.properties.is_well_mapped ? "" : "<br><b>Район плохо размечен в OSM</b>")),
+      (f.properties.is_well_mapped ? "" : "<br><b>Район плохо размечен в OSM</b>") +
+      (f.properties.is_commercial ? "" : "<br><b>В основном школы, больницы, парки</b>")),
   }).addTo(map);
 }
 

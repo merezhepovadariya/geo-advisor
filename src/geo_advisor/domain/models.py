@@ -38,6 +38,13 @@ class PopulationCell:
     id: str
     center: Point
     residents: float
+    non_commercial_share: float = 0
+    """Part of the cell taken by schools, hospitals, parks and the like, from 0 to 1."""
+
+    @property
+    def is_commercial(self) -> bool:
+        """Whether a business could open here: at least half of the cell is not off limits."""
+        return self.non_commercial_share <= 0.5
 
 
 @dataclass(frozen=True, slots=True)

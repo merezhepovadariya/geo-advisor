@@ -48,7 +48,8 @@ def create_app(city: CityService, grid: HexGrid, advisor: Advisor) -> FastAPI:
                         "type": "Polygon",
                         "coordinates": [closed_ring(grid.boundary_of(cell_id))],
                     },
-                    "properties": report_json(report),
+                    "properties": report_json(report)
+                    | {"is_commercial": cell_id not in city.non_commercial_cells},
                 }
                 for cell_id, report in city.reports_by_cell(category).items()
             ],
