@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Geo Advisor: Алматы</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; height: 100vh; display: flex; font: 15px/1.5 system-ui, sans-serif; color: #1d2b2a; }
+  #map { flex: 1; min-width: 0; }
+  aside { width: 380px; display: flex; flex-direction: column; border-left: 1px solid #d5dddb; }
+  header, form { padding: 14px 16px; }
+  header { border-bottom: 1px solid #d5dddb; }
+  h1 { margin: 0 0 10px; font-size: 18px; }
+  select, textarea, button { font: inherit; padding: 8px 10px; border: 1px solid #aebbb8; border-radius: 6px; }
+  select, textarea { width: 100%; background: #fff; color: inherit; }
+  button { background: #0b6b62; border-color: #0b6b62; color: #fff; cursor: pointer; }
+  button:disabled { opacity: .5; cursor: wait; }
+  .legend { display: flex; align-items: center; gap: 8px; margin-top: 10px; font-size: 13px; color: #546663; }
+  .scale { flex: 1; height: 8px; border-radius: 4px; background: linear-gradient(90deg, #e3efec, #6fb3a8, #0b5049); }
+  .unknown { width: 14px; height: 14px; border-radius: 3px; background: #9a9a9a; }
+  #chat { flex: 1; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+  #chat p { margin: 0; padding: 9px 12px; border-radius: 8px; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .user { background: #0b6b62; color: #fff; align-self: flex-end; }
+  .assistant { background: #eef3f2; }
+  .error { background: #fbeae6; color: #8a2c14; }
+  form { border-top: 1px solid #d5dddb; display: grid; gap: 8px; }
+  #selected { font-size: 13px; color: #546663; }
+  @media (max-width: 760px) {
+    body { flex-direction: column; }
+    #map { flex: none; height: 45vh; }
+    aside { width: 100%; flex: 1; min-height: 0; border-left: 0; }
+  }
+</style>
+</head>
+<body>
+<div id="map"></div>
+<aside>
+  <header>
+    <h1>Чего не хватает в Алматы</h1>
+    <select id="category" aria-label="Категория">
+      <option value="pharmacy">Аптеки</option>
+      <option value="cafe">Кофейни и кафе</option>
+      <option value="supermarket">Супермаркеты</option>
+      <option value="convenience">Магазины у дома</option>
+      <option value="dentist">Стоматологии</option>
+      <option value="hairdresser">Парикмахерские</option>
+    </select>
+    <div class="legend"><span>хватает</span><span class="scale"></span><span>не хватает</span></div>
+    <div class="legend"><span class="unknown"></span><span>мало данных, выводы делать нельзя</span></div>
+  </header>
+  <div id="chat" aria-live="polite">
+    <p class="assistant">Нажмите точку на карте и спросите, например: «Стоит ли открыть здесь аптеку?» или «Где рядом выпить кофе?»</p>
+  </div>
+  <form id="form">
+    <span id="selected">Точка не выбрана</span>
+    <textarea id="question" rows="2" maxlength="8000" required aria-label="Вопрос" placeholder="Ваш вопрос"></textarea>
+    <button>Спросить</button>
+  </form>
+</aside>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const map = L.map("map", { preferCanvas: true }).setView([43.24, 76.91], 12);
+L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+  maxZoom: 19,
+  attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+}).addTo(map);
+
+const UNKNOWN = "#9a9a9a";
+const COLORS = ["#e3efec", "#b5d8d1", "#6fb3a8", "#2f8579", "#0b5049"];
+const conversation = [];
+let selected = null, marker = null, cells = null;
+
+// Colours split the cells into five equal groups, from the smallest gap to the biggest.
+function colorScale(values) {
+  const sorted = [...values].sort((a, b) => a - b);
+  const limits = [0.2, 0.4, 0.6, 0.8].map(q => sorted[Math.floor(q * sorted.length)]);
+  return value => COLORS[limits.filter(limit => value >= limit).length];
+}
+
+async function showHeatmap() {
+  const category = $("category").value;
+  const data = await (await fetch(`/api/heatmap/${category}`)).json();
+  if (category !== $("category").value) return; // the user has already switched
+  const color = colorScale(
+    data.features.filter(f => f.properties.is_well_mapped).map(f => f.properties.residents_per_outlet));
+  cells?.remove();
+  cells = L.geoJSON(data, {
+    style: ({ properties: p }) => p.is_well_mapped
+      ? { stroke: false, fillOpacity: 0.6, fillColor: color(p.residents_per_outlet) }
+      : { stroke: false, fillOpacity: 0.3, fillColor: UNKNOWN },
+    onEachFeature: (f, layer) => layer.bindTooltip(
+      `Жителей в 800 м: ~${f.properties.residents.toLocaleString("ru")}<br>` +
+      `Конкурентов: ${f.properties.competitors}<br>` +
+      `Жителей на точку: ~${f.properties.residents_per_outlet.toLocaleString("ru")}` +
+      (f.properties.is_well_mapped ? "" : "<br><b>Район плохо размечен в OSM</b>")),
+  }).addTo(map);
+}
+
+function addMessage(kind, text) {
+  const message = document.createElement("p");
+  message.className = kind;
+  message.textContent = text;
+  $("chat").append(message);
+  message.scrollIntoView({ block: "end" });
+  return message;
+}
+
+async function ask(event) {
+  event.preventDefault();
+  const question = $("question").value.trim();
+  if (!question) return;
+  const button = $("form").querySelector("button");
+  button.disabled = true;
+  $("question").value = "";
+  addMessage("user", question);
+  conversation.push({ role: "user", text: question });
+  const pending = addMessage("assistant", "Смотрю данные…");
+  try {
+    const response = await fetch("/api/chat", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ conversation: conversation.slice(-19), selected }),
+    });
+    const body = await response.json();
+    if (!response.ok) throw new Error(typeof body.detail === "string" ? body.detail : "Не удалось получить ответ.");
+    conversation.push({ role: "assistant", text: body.answer });
+    pending.textContent = body.answer;
+  } catch (error) {
+    conversation.pop();
+    pending.className = "error";
+    pending.textContent = error.message;
+  } finally {
+    button.disabled = false;
+  }
+}
+
+map.on("click", ({ latlng }) => {
+  selected = { lat: latlng.lat, lon: latlng.wrap().lng };
+  marker = marker ? marker.setLatLng(latlng) : L.circleMarker(latlng, { radius: 8, color: "#c2410c", fillOpacity: 0.9 }).addTo(map);
+  $("selected").textContent = `Точка: ${selected.lat.toFixed(5)}, ${selected.lon.toFixed(5)}`;
+});
+$("category").addEventListener("change", showHeatmap);
+$("form").addEventListener("submit", ask);
+$("question").addEventListener("keydown", e => {
+  if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); $("form").requestSubmit(); }
+});
+showHeatmap();
+</script>
+</body>
+</html>

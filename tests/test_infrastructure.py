@@ -1,0 +1,69 @@
+import pytest
+
+from geo_advisor.domain.geometry import Point
+from geo_advisor.domain.models import Category, CityData, Place, PopulationCell
+from geo_advisor.infrastructure.osm_source import (
+    category_of,
+    footprint_m2,
+    join_rings,
+    living_area_m2,
+)
+from geo_advisor.infrastructure.sqlite_repository import SqliteCityRepository
+
+
+def square(side_m: float) -> list[Point]:
+    lat, lon = side_m / 111_195, side_m / 81_000  # metres per degree at Almaty's latitude
+    return [
+        Point(43.24 + y, 76.91 + x) for y, x in ((0, 0), (0, lon), (lat, lon), (lat, 0), (0, 0))
+    ]
+
+
+def test_footprint_of_a_square():
+    assert footprint_m2(square(10)) == pytest.approx(100, rel=0.01)
+
+
+@pytest.mark.parametrize(
+    ("tags", "side_m", "expected"),
+    [
+        ({"building": "apartments", "building:levels": "9"}, 20, 3600),
+        ({"building": "apartments"}, 20, 2000),
+        ({"building": "yes"}, 10, 100),
+        ({"building": "yes"}, 4, 0),
+        ({"building": "yes"}, 50, 0),
+        ({"building": "yes", "building:levels": "9"}, 30, 8100),
+        ({"building": "yes", "shop": "mall"}, 10, 0),
+        ({"building": "school"}, 10, 0),
+        ({"amenity": "pharmacy"}, 10, 0),
+    ],
+)
+def test_living_area(tags, side_m, expected):
+    assert living_area_m2(tags, square(side_m)) == pytest.approx(expected, rel=0.01)
+
+
+def test_category_comes_from_amenity_or_shop():
+    assert category_of({"amenity": "cafe"}) is Category.CAFE
+    assert category_of({"shop": "supermarket"}) is Category.SUPERMARKET
+    assert category_of({"amenity": "bank"}) is None
+
+
+def test_repository_returns_what_was_saved(tmp_path):
+    repository = SqliteCityRepository(tmp_path / "city.sqlite")
+    point = Point(43.24, 76.91)
+    city = CityData(
+        places=(Place("n1", Category.CAFE, "Кофе", point, "coffee_shop", "08:00-22:00"),),
+        population=(PopulationCell("cell", point, 12.5),),
+    )
+    repository.save(city)
+    repository.save(city)  # a second import replaces the first
+    assert repository.load() == city
+
+
+def test_boundary_pieces_join_in_any_order_and_direction():
+    (ring,) = join_rings([[1, 2, 3], [5, 4, 3], [5, 6, 1]])
+    assert ring[0] == ring[-1]
+    assert sorted(ring[1:]) == [1, 2, 3, 4, 5, 6]
+
+
+def test_open_boundary_is_an_error():
+    with pytest.raises(ValueError, match="not closed"):
+        join_rings([[1, 2], [2, 3]])

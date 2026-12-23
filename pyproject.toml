@@ -1,0 +1,48 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "geo-advisor"
+version = "0.1.0"
+description = "Finds places nearby and city areas where a business is missing"
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.12"
+dependencies = [
+    "anthropic>=2.25",
+    "fastapi>=0.115",
+    "h3>=4.1",
+    "osmium>=4.0",
+    "uvicorn>=0.30",
+]
+
+[project.optional-dependencies]
+dev = ["httpx>=0.27", "httpx2", "mypy>=1.11", "pytest>=8", "ruff>=0.6"]
+
+[project.scripts]
+geo-advisor = "geo_advisor.interface.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+"geo_advisor" = ["py.typed"]
+"geo_advisor.interface" = ["web/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM"]
+
+[tool.mypy]
+strict = true
+packages = ["geo_advisor"]
+
+[[tool.mypy.overrides]]
+module = "h3"
+ignore_missing_imports = true

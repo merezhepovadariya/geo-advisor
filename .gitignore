@@ -1,0 +1,13 @@
+.venv/
+__pycache__/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# Downloaded and generated data
+data/
+
+# Secrets must never be committed
+.env
+*.key

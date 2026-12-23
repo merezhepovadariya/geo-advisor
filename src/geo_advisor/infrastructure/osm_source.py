@@ -1,0 +1,188 @@
+"""Reads places and residential buildings of one city from an OpenStreetMap extract."""
+
+import shutil
+import urllib.request
+from collections.abc import Iterator, Mapping
+from math import cos, radians
+from pathlib import Path
+
+import h3
+import osmium
+from osmium.filter import IdFilter, KeyFilter
+
+from geo_advisor.application.ports import RawCity
+from geo_advisor.domain.geometry import METERS_PER_DEGREE, Point
+from geo_advisor.domain.models import Category, Place, ResidentialBuilding
+
+CATEGORY_BY_TAG = {
+    ("amenity", "pharmacy"): Category.PHARMACY,
+    ("amenity", "cafe"): Category.CAFE,
+    ("amenity", "dentist"): Category.DENTIST,
+    ("shop", "supermarket"): Category.SUPERMARKET,
+    ("shop", "convenience"): Category.CONVENIENCE,
+    ("shop", "hairdresser"): Category.HAIRDRESSER,
+}
+
+DEFAULT_FLOORS = {"apartments": 5, "residential": 2, "house": 1, "detached": 1}
+NON_RESIDENTIAL_KEYS = ("amenity", "shop", "office", "tourism", "leisure", "man_made", "industrial")
+HOUSE_FOOTPRINT_M2 = (40, 400)
+"""An untyped building of this size is assumed to be a private house, not a shed or a mall."""
+APARTMENT_FLOORS = 4
+"""An untyped building with at least this many floors is assumed to be an apartment block."""
+
+BOUNDARY_RESOLUTION = 10
+"""H3 cells of about 65 m approximate the city boundary, which makes the check instant."""
+
+
+class OsmFileSource:
+    def __init__(self, url: str, file: Path, city_relation_id: int) -> None:
+        self._url = url
+        self._file = file
+        self._city_relation_id = city_relation_id
+
+    def load(self) -> RawCity:
+        if not self._file.exists():
+            download(self._url, self._file)
+        places: list[Place] = []
+        buildings: list[ResidentialBuilding] = []
+        for osm_id, tags, outline in self._city_objects():
+            point = center(outline)
+            if category := category_of(tags):
+                places.append(
+                    Place(
+                        id=osm_id,
+                        category=category,
+                        name=tags.get("name"),
+                        point=point,
+                        cuisine=tags.get("cuisine"),
+                        opening_hours=tags.get("opening_hours"),
+                    )
+                )
+            if living_area := living_area_m2(tags, outline):
+                buildings.append(ResidentialBuilding(point, living_area))
+        return RawCity(tuple(places), tuple(buildings))
+
+    def _city_objects(self) -> Iterator[tuple[str, Mapping[str, str], list[Point]]]:
+        """Tagged nodes and ways inside the city as (id, tags, outline)."""
+        city = self._city_cells()
+        entities = osmium.osm.NODE | osmium.osm.WAY
+        objects = (
+            osmium.FileProcessor(self._file, entities)
+            .with_locations()
+            .with_filter(KeyFilter("amenity", "shop", "building"))
+        )
+        for obj in objects:
+            # The file covers the whole country, so check one corner before reading the rest.
+            if isinstance(obj, osmium.osm.Node):
+                if cell_at(obj.location) in city:
+                    yield f"n{obj.id}", dict(obj.tags), [Point(obj.lat, obj.lon)]
+            elif isinstance(obj, osmium.osm.Way) and cell_at(obj.nodes[0].location) in city:
+                outline = [Point(n.lat, n.lon) for n in obj.nodes if n.location.valid()]
+                yield f"w{obj.id}", dict(obj.tags), outline
+
+    def _city_cells(self) -> set[str]:
+        boundary = IdFilter([self._city_relation_id])
+        way_ids: list[int] = []
+        for relation in osmium.FileProcessor(self._file, osmium.osm.RELATION).with_filter(boundary):
+            if isinstance(relation, osmium.osm.Relation):
+                way_ids = [m.ref for m in relation.members if m.type == "w" and m.role == "outer"]
+        if not way_ids:
+            raise ValueError(f"City boundary {self._city_relation_id} not found in {self._file}")
+
+        ways: list[list[int]] = []
+        for way in osmium.FileProcessor(self._file, osmium.osm.WAY).with_filter(IdFilter(way_ids)):
+            if isinstance(way, osmium.osm.Way):
+                ways.append([node.ref for node in way.nodes])
+
+        corners: dict[int, tuple[float, float]] = {}
+        node_ids = IdFilter({node for way in ways for node in way})
+        for node in osmium.FileProcessor(self._file, osmium.osm.NODE).with_filter(node_ids):
+            if isinstance(node, osmium.osm.Node):
+                corners[node.id] = (node.lat, node.lon)
+
+        cells: set[str] = set()
+        for ring in join_rings(ways):
+            polygon = h3.LatLngPoly([corners[node] for node in ring])
+            cells.update(h3.h3shape_to_cells(polygon, BOUNDARY_RESOLUTION))
+        return cells
+
+
+def cell_at(location: osmium.osm.Location) -> str | None:
+    if not location.valid():
+        return None
+    return str(h3.latlng_to_cell(location.lat, location.lon, BOUNDARY_RESOLUTION))
+
+
+def join_rings(ways: list[list[int]]) -> list[list[int]]:
+    """Joins boundary pieces, given as node ids in any order and direction, into closed rings."""
+    pieces = [list(way) for way in ways]
+    rings: list[list[int]] = []
+    while pieces:
+        ring = pieces.pop()
+        while ring[0] != ring[-1]:
+            following = next((p for p in pieces if ring[-1] in (p[0], p[-1])), None)
+            if following is None:
+                raise ValueError("The city boundary is not closed")
+            pieces.remove(following)
+            ring += following[1:] if following[0] == ring[-1] else following[-2::-1]
+        rings.append(ring)
+    return rings
+
+
+def category_of(tags: Mapping[str, str]) -> Category | None:
+    for key in ("amenity", "shop"):
+        if category := CATEGORY_BY_TAG.get((key, tags.get(key, ""))):
+            return category
+    return None
+
+
+def living_area_m2(tags: Mapping[str, str], outline: list[Point]) -> float:
+    """Footprint times floors, or 0 when nobody is assumed to live in the building."""
+    kind = tags.get("building")
+    if kind is None:
+        return 0
+    footprint = footprint_m2(outline)
+    floors = parse_floors(tags.get("building:levels"))
+    if kind in DEFAULT_FLOORS:
+        return footprint * (floors or DEFAULT_FLOORS[kind])
+    if kind != "yes" or any(key in tags for key in NON_RESIDENTIAL_KEYS):
+        return 0
+    smallest, largest = HOUSE_FOOTPRINT_M2
+    if (floors or 1) >= APARTMENT_FLOORS or smallest <= footprint <= largest:
+        return footprint * (floors or 1)
+    return 0
+
+
+def parse_floors(value: str | None) -> int | None:
+    return int(value) if value and value.isdecimal() and 0 < int(value) <= 100 else None
+
+
+def footprint_m2(outline: list[Point]) -> float:
+    """Polygon area by the shoelace formula on a locally flat map."""
+    if len(outline) < 4:
+        return 0
+    origin = outline[0]
+    lon_scale = METERS_PER_DEGREE * cos(radians(origin.lat))
+    xy = [
+        ((p.lon - origin.lon) * lon_scale, (p.lat - origin.lat) * METERS_PER_DEGREE)
+        for p in outline
+    ]
+    pairs = zip(xy, xy[1:] + xy[:1], strict=True)
+    return abs(sum(x1 * y2 - x2 * y1 for (x1, y1), (x2, y2) in pairs)) / 2
+
+
+def center(outline: list[Point]) -> Point:
+    """Middle of the bounding box: exact enough for a single building."""
+    lats = [p.lat for p in outline]
+    lons = [p.lon for p in outline]
+    return Point((min(lats) + max(lats)) / 2, (min(lons) + max(lons)) / 2)
+
+
+def download(url: str, target: Path) -> None:
+    """Downloads to a temporary name first, so a broken download is never mistaken for data."""
+    target.parent.mkdir(parents=True, exist_ok=True)
+    partial = target.with_suffix(".part")
+    request = urllib.request.Request(url, headers={"User-Agent": "geo-advisor"})
+    with urllib.request.urlopen(request, timeout=60) as response, partial.open("wb") as file:
+        shutil.copyfileobj(response, file)
+    partial.replace(target)
