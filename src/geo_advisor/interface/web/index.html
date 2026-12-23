@@ -165,6 +165,7 @@ async function showHeatmap() {
       (f.properties.is_well_mapped ? "" : "<br><b>Район плохо размечен в OSM</b>") +
       (f.properties.can_open ? "" : "<br><b>Открыться нельзя: школа, больница, парк…</b>")),
   }).addTo(map);
+  cells.bringToBack(); // keep competitor markers on top
 }
 
 function addMessage(kind, text) {
