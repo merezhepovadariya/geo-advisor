@@ -24,6 +24,10 @@ CATEGORY_BY_TAG = {
     ("shop", "hairdresser"): Category.HAIRDRESSER,
 }
 
+COFFEE_NAME = re.compile(
+    "cof+e|kofe|кофе|espresso|эспрессо|starbucks|drinkit|дринкит|barista|бариста|roaster",
+    re.IGNORECASE,
+)
 PHARMACY_NAME = re.compile("аптека|дәріхана|apteka|pharm", re.IGNORECASE)
 
 OFFICE_NAME = re.compile(r"бизнес.?центр|бизнес орталы|business.?cent|\bБЦ\b", re.IGNORECASE)
@@ -167,7 +171,13 @@ def category_of(tags: Mapping[str, str]) -> Category | None:
     # shop=chemist means household goods, but some mappers use it for real pharmacies.
     if tags.get("shop") == "chemist" and PHARMACY_NAME.search(tags.get("name", "")):
         return Category.PHARMACY
-    return find_by_tag(CATEGORY_BY_TAG, tags)
+    category = find_by_tag(CATEGORY_BY_TAG, tags)
+    # OpenStreetMap has one tag for all cafes, so coffee houses are told by cuisine or name.
+    if category is Category.CAFE:
+        names = " ".join(tags.get(key, "") for key in ("name", "name:en", "name:ru", "brand"))
+        if "coffee" in tags.get("cuisine", "") or COFFEE_NAME.search(names):
+            return Category.COFFEE
+    return category
 
 
 def ground_kind_of(tags: Mapping[str, str]) -> GroundKind | None:

@@ -22,7 +22,8 @@ NOT_FOUND = 404
 
 RUBRICS = {
     Category.PHARMACY: "207",
-    Category.CAFE: "161,162,112658",  # cafes, coffee houses, patisseries
+    Category.COFFEE: "162",
+    Category.CAFE: "161,112658",  # cafes and patisseries
     Category.SUPERMARKET: "350",
     Category.CONVENIENCE: "373",
     Category.DENTIST: "222",

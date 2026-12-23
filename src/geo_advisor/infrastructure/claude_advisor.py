@@ -28,16 +28,20 @@ question depends on a location and there is no point, ask them to click one.
 
 What the data can and cannot tell you:
 - Places come from OpenStreetMap, which is incomplete. find_gaps skips poorly mapped areas and
-  cells mostly taken by schools, hospitals, parks and similar grounds (cafes may open in parks).
+  cells mostly taken by schools, hospitals, parks and similar grounds (coffee houses
+  and cafes may open in parks).
   If is_well_mapped is false for a location, say that its competitor count cannot be trusted and
   do not recommend opening there on this data.
 - There are no ratings or reviews. Never imply that a place is good; say what is known about it.
 - Residents are estimated from the size of residential buildings, so treat them as approximate.
 - residents_per_outlet is how many residents within the radius a new outlet would get if they
   were shared equally with existing competitors. Higher means a bigger gap.
-- score is residents_per_outlet raised by up to 30% when a landmark in attractions is within 200 m:
-  hospitals and clinics help pharmacies; parks, offices, coworkings and universities help cafes.
-  find_gaps ranks by it. Only residents are counted, so demand from office workers is understated.
+- score is residents_per_outlet raised by up to 50% when a landmark in attractions is within 200 m:
+  hospitals and clinics help pharmacies; universities, parks, offices and coworkings help coffee
+  houses. find_gaps ranks by it. Only residents are counted, so demand from office workers is
+  understated.
+- coffee means coffee houses and coffee points; cafe means places to eat. They serve different
+  customers, so do not count one as a competitor of the other.
 - A competitor's strength comes only from its number of branches in the city (1 is a single
   outlet) and whether a website is known. unknown means the map has no name for it, not that it
   is weak.

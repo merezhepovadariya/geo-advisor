@@ -66,6 +66,9 @@ def test_covered_share_counts_overlapping_areas_once():
 
 def test_osm_tags_are_recognised():
     assert category_of({"amenity": "cafe"}) is Category.CAFE
+    assert category_of({"amenity": "cafe", "name": "Шашлычный дворик"}) is Category.CAFE
+    assert category_of({"amenity": "cafe", "cuisine": "coffee_shop"}) is Category.COFFEE
+    assert category_of({"amenity": "cafe", "name": "Zebra Coffee"}) is Category.COFFEE
     assert category_of({"shop": "supermarket"}) is Category.SUPERMARKET
     assert category_of({"amenity": "bank"}) is None
     assert category_of({"shop": "chemist", "name": "АПТЕКАПЛЮС"}) is Category.PHARMACY

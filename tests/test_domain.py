@@ -93,6 +93,7 @@ def test_office_building_does_not_block_a_business():
 def test_cafe_may_open_in_a_park_but_a_supermarket_may_not():
     park = PopulationCell("park", CENTER, 100, {GroundKind.PARK: 0.9})
     assert can_open(Category.CAFE, park)
+    assert can_open(Category.COFFEE, park)
     assert not can_open(Category.SUPERMARKET, park)
 
 
@@ -102,8 +103,9 @@ def test_cafe_may_open_in_a_park_but_a_supermarket_may_not():
         (Category.PHARMACY, GroundKind.HOSPITAL, 150, 1300),
         (Category.PHARMACY, GroundKind.HOSPITAL, 250, 1000),
         (Category.PHARMACY, GroundKind.PARK, 150, 1000),
-        (Category.CAFE, GroundKind.PARK, 150, 1300),
-        (Category.CAFE, GroundKind.OFFICE, 150, 1300),
+        (Category.COFFEE, GroundKind.PARK, 150, 1500),
+        (Category.CAFE, GroundKind.PARK, 150, 1000),
+        (Category.COFFEE, GroundKind.OFFICE, 150, 1500),
         (Category.SUPERMARKET, GroundKind.PARK, 150, 1000),
     ],
 )
@@ -118,11 +120,11 @@ def test_landmark_next_door_raises_the_score(category, kind, distance_m, expecte
 
 def test_several_landmarks_do_not_multiply():
     landmarks = tuple(
-        Landmark(kind, kind, CENTER) for kind in (GroundKind.PARK, GroundKind.UNIVERSITY)
+        Landmark(kind, kind, CENTER) for kind in (GroundKind.PARK, GroundKind.COWORKING)
     )
     city = CityData((), (PopulationCell("a", CENTER, 1000),), landmarks)
-    report = GapAnalysis(city).report(Category.CAFE, CENTER)
-    assert (report.score, len(report.attractions)) == (1300, 2)
+    report = GapAnalysis(city).report(Category.COFFEE, CENTER)
+    assert (report.score, len(report.attractions)) == (1500, 2)
 
 
 def test_long_edges_get_intermediate_points():

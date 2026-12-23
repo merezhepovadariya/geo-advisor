@@ -90,7 +90,7 @@ CHAINS: dict[tuple[Category, str], ChainInfo] = {
         assortment="более 500 позиций",
         sources=("https://degirmen.kz/",),
     ),
-    (Category.CAFE, "starbucks"): ChainInfo(
+    (Category.COFFEE, "starbucks"): ChainInfo(
         delivery="Wolt, Яндекс",
         assortment="около 118 позиций",
         sources=(
@@ -98,7 +98,7 @@ CHAINS: dict[tuple[Category, str], ChainInfo] = {
             "https://yandex.com/maps/org/starbucks/190020224122/menu/",
         ),
     ),
-    (Category.CAFE, "drinkit"): ChainInfo(
+    (Category.COFFEE, "drinkit"): ChainInfo(
         delivery="заказ в приложении, самовывоз",
         sources=("https://drinkit.io/",),
     ),

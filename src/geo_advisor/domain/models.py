@@ -9,7 +9,10 @@ from geo_advisor.domain.geometry import Point
 
 class Category(StrEnum):
     PHARMACY = "pharmacy"
+    COFFEE = "coffee"
+    """Coffee houses and coffee points."""
     CAFE = "cafe"
+    """Places to eat: canteens, grills, bakeries with tables. Not coffee houses."""
     SUPERMARKET = "supermarket"
     CONVENIENCE = "convenience"
     DENTIST = "dentist"
